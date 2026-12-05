@@ -1,0 +1,2 @@
+# resolumecontrol
+remote
