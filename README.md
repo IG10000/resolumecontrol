@@ -81,17 +81,27 @@ You can open it on several phones and tablets at the same time.
 
 ---
 
-## Re-skin / branding
+## Branding & design
 
-All brand colours are at the top of `imminence/css/app.css`:
+The look follows the Imminence identity: the official gold wordmark (embedded as vector artwork, so it stays sharp
+at any size), metallic gold on warm near-black, and brown for structure such as layer groups. Brand tokens are at the top
+of `imminence/css/app.css`:
 
 ```css
---brand-1: #ff2d6f;   /* Imminence magenta */
---brand-2: #8a5cff;   /* Imminence violet  */
+--gold-1: #F7E8A8;  --gold-2: #E3C25F;  --gold: #C99B2E;  --gold-4: #A8801F;   /* wordmark gradient */
+--bg: #0B0A08;      --surface-1: #14120F;                                       /* backdrop darks   */
+--brown-2: #2E2214; --brown-4: #6B4E27;                                         /* groups, fills    */
 ```
 
-Change those two values and the whole app (logo gradient, faders, buttons, tabs) follows.
-Icons live in `imminence/img/`.
+Design rules the interface sticks to:
+
+- **One accent, one meaning.** Gold means *live*, *active* or *the main action* (TAP, Trigger). Red means *stop / remove / bypassed*. Nothing else competes, so a live clip is always the brightest thing on screen.
+- **Big, reachable targets.** Controls are 44 px or larger (36 px in the dense clip grid), and the things you hit most (tabs, TAP, clips) sit where a thumb lands.
+- **Less on screen at once.** Rarely used actions live behind a long-press; the clip tools stay hidden until Resolume is connected.
+- **Familiar patterns.** A standard phone tab bar, bottom sheets, segmented controls and switches that behave like the ones on your phone.
+- **Instant feedback.** Every touch reacts straight away (press states, haptics on supported phones), and faders show their value as you drag.
+
+The wordmark lives once in `imminence/index.html` (the `imm-wordmark` symbol). App icons are in `imminence/img/`.
 
 ---
 

@@ -20,7 +20,7 @@
     {
       const s = ui.section('Composition', 'mix.comp');
       const right = h('div.card-right');
-      if (c.bypassed) right.appendChild(ui.toggle(scope, c.bypassed, { label: 'BYPASS', cls: 'pill', title: 'Composition bypass' }));
+      if (c.bypassed) right.appendChild(ui.toggle(scope, c.bypassed, { label: 'BYPASS', cls: 'pill byp', title: 'Composition bypass' }));
       s.card.querySelector('.card-head').insertBefore(right, s.card.querySelector('.chev'));
       if (c.master) s.body.appendChild(ui.fader(scope, c.master, { label: 'Master', big: true, accent: true }));
       if (c.video && c.video.opacity) s.body.appendChild(ui.fader(scope, c.video.opacity, { label: 'Video opacity' }));
@@ -71,7 +71,7 @@
     const strip = h('div.strip' + (inGroup ? '.ingroup' : ''), { 'data-layer': l.id },
       h('div.strip-head', name,
         l.crossfadergroup ? ui.choice(scope, l.crossfadergroup, { title: 'Crossfader group', labels: (o) => (/off|none/i.test(o) ? '–' : o) }) : null,
-        l.bypassed ? ui.toggle(scope, l.bypassed, { label: 'B', cls: 'sq', title: 'Bypass' }) : null,
+        l.bypassed ? ui.toggle(scope, l.bypassed, { label: 'B', cls: 'sq byp', title: 'Bypass' }) : null,
         l.solo ? ui.toggle(scope, l.solo, { label: 'S', cls: 'sq solo', title: 'Solo' }) : null,
         clearBtn),
       l.master ? ui.fader(scope, l.master, { label: 'Master' }) : null,
@@ -88,7 +88,7 @@
     const strip = h('div.strip.group', { 'data-group': g.id },
       h('div.strip-head', name,
         g.crossfadergroup ? ui.choice(scope, g.crossfadergroup, { title: 'Crossfader group', labels: (o) => (/off|none/i.test(o) ? '–' : o) }) : null,
-        g.bypassed ? ui.toggle(scope, g.bypassed, { label: 'B', cls: 'sq' }) : null,
+        g.bypassed ? ui.toggle(scope, g.bypassed, { label: 'B', cls: 'sq byp', title: 'Bypass' }) : null,
         g.solo ? ui.toggle(scope, g.solo, { label: 'S', cls: 'sq solo' }) : null,
         h('button.btn.sm', { type: 'button', onclick: () => { ops.groupClear(g); haptic(); } }, '✕')),
       g.master ? ui.fader(scope, g.master, { label: 'Group master' }) : null,

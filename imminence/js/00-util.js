@@ -294,5 +294,13 @@
     return 'file://' + p.split('/').map((seg, i) => (i === 1 && /^[a-z]:$/i.test(seg) ? seg : encodeURIComponent(seg))).join('/');
   }
 
-  Object.assign(IMM, { h, clear, Emitter, Scope, store, haptic, toast, sheet, menu, confirmDialog, promptDialog, press, humanize, fmtNum, fmtTime, debounce, rafThrottle, clamp, toFileUrl });
+  // Brand lock-up: the Imminence wordmark (SVG sprite in index.html) over a gold hairline.
+  function lockup(cls = '') {
+    const el = document.createElement('div');
+    el.className = 'lockup' + (cls ? ' ' + cls : '');
+    el.innerHTML = '<svg class="wordmark" viewBox="0 0 7314 640" role="img" aria-label="Imminence"><use href="#imm-wordmark"/></svg><div class="lockup-line"></div>';
+    return el;
+  }
+
+  Object.assign(IMM, { lockup, h, clear, Emitter, Scope, store, haptic, toast, sheet, menu, confirmDialog, promptDialog, press, humanize, fmtNum, fmtTime, debounce, rafThrottle, clamp, toFileUrl });
 })();

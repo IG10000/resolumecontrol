@@ -699,8 +699,9 @@ function thumbPng(hue, seed = 0) {
     raw[y * (W * 3 + 1)] = 0;
     for (let x = 0; x < W; x++) {
       const d = Math.hypot(x - W / 2, (y - H / 2) * 1.6) / 90;
-      const ring = 0.5 + 0.5 * Math.sin(d * 18 - seed);
-      const [r, g, b] = hsl((hue + x * 0.6) % 360, 0.85, 0.15 + 0.45 * ring * (1 - d * 0.6));
+      const ring = 0.5 + 0.5 * Math.sin(d * 9 - seed);
+      const vignette = Math.max(0, 1 - d * 0.95);
+      const [r, g, b] = hsl((hue + x * 0.25) % 360, 0.42, 0.05 + 0.42 * ring * vignette * vignette);
       const o = y * (W * 3 + 1) + 1 + x * 3;
       raw[o] = r; raw[o + 1] = g; raw[o + 2] = b;
     }

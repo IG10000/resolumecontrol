@@ -138,7 +138,7 @@
     }
 
     wrap.appendChild(h('div.about',
-      h('div.about-word', 'IMMINENCE'),
+      IMM.lockup(),
       h('div.dim.small', 'Resolume control surface · v1.0')));
     root.appendChild(wrap);
   }

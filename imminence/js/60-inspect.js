@@ -114,7 +114,7 @@
       const st = IMM.store.get('sec', {});
       if (st[key]) fxCard.classList.add('open');
       if (fx.bypassed && typeof fx.bypassed.id === 'number') {
-        const b = ui.toggle(scope, fx.bypassed, { label: 'B', cls: 'sq', title: 'Bypass ' + fx.name });
+        const b = ui.toggle(scope, fx.bypassed, { label: 'B', cls: 'sq byp', title: 'Bypass ' + fx.name });
         head.appendChild(b);
         scope.add(params.watch(fx.bypassed, (p) => fxCard.classList.toggle('bypassed', !!(p && p.value))));
       }
@@ -238,7 +238,7 @@
     body.appendChild(h('div.hero.compact', h('div.hero-meta', nameEditor(l), h('div.btn-row',
       h('button.btn', { type: 'button', onclick: () => { ops.layerSelect(l); haptic(); } }, 'Select'),
       h('button.btn', { type: 'button', onclick: () => { ops.layerClear(l); haptic(); } }, 'Stop / clear'),
-      l.bypassed ? ui.toggle(scope, l.bypassed, { label: 'Bypass', cls: 'pill' }) : null,
+      l.bypassed ? ui.toggle(scope, l.bypassed, { label: 'Bypass', cls: 'pill byp' }) : null,
       l.solo ? ui.toggle(scope, l.solo, { label: 'Solo', cls: 'pill solo' }) : null))));
     card('Mix', 'layer.mix', (b) => rows(b, l, [
       ['master', 'Master'], ['video.opacity', 'Opacity'], ['audio.volume', 'Volume'], ['audio.pan', 'Pan'],
@@ -262,7 +262,7 @@
     body.appendChild(h('div.hero.compact', h('div.hero-meta', nameEditor(g), h('div.btn-row',
       h('button.btn', { type: 'button', onclick: () => { ops.groupSelect(g); haptic(); } }, 'Select'),
       h('button.btn', { type: 'button', onclick: () => { ops.groupClear(g); haptic(); } }, 'Stop / clear'),
-      g.bypassed ? ui.toggle(scope, g.bypassed, { label: 'Bypass', cls: 'pill' }) : null,
+      g.bypassed ? ui.toggle(scope, g.bypassed, { label: 'Bypass', cls: 'pill byp' }) : null,
       g.solo ? ui.toggle(scope, g.solo, { label: 'Solo', cls: 'pill solo' }) : null))));
     card('Mix', 'group.mix', (b) => rows(b, g, [
       ['master', 'Master'], ['speed', 'Speed'], ['video.opacity', 'Opacity'], ['audio.volume', 'Volume'], ['audio.pan', 'Pan'],
@@ -280,7 +280,7 @@
   function buildComposition(c) {
     body.appendChild(h('div.hero.compact', h('div.hero-meta', nameEditor(c), h('div.btn-row',
       h('button.btn', { type: 'button', onclick: () => { ops.compositionSelect(); haptic(); } }, 'Select'),
-      c.bypassed ? ui.toggle(scope, c.bypassed, { label: 'Bypass', cls: 'pill' }) : null))));
+      c.bypassed ? ui.toggle(scope, c.bypassed, { label: 'Bypass', cls: 'pill byp' }) : null))));
     card('Master', 'comp.master', (b) => rows(b, c, [['master', 'Master'], ['speed', 'Speed'], ['video.opacity', 'Video opacity'], ['audio.volume', 'Audio volume'], ['audio.pan', 'Pan']]));
     card('Clip defaults', 'comp.clipdefaults', (b) => rows(b, c, [['cliptarget', 'Clip target'], ['cliptriggerstyle', 'Clip trigger style'], ['clipbeatsnap', 'Clip beat snap']]), { open: false });
     card('Output', 'comp.output', (b) => rows(b, c, [['video.width', 'Width'], ['video.height', 'Height'], ['framerate', 'Frame rate'], ['highdetail', '16-bit colour'], ['description', 'Description']]), { open: false });

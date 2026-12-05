@@ -23,8 +23,10 @@
   const banner = h('div.banner', { hidden: true });
   const tools = h('div.launch-tools', modeSeg, h('div.spacer'), sizeBtn, lockBtn, killBtn);
   const gridWrap = h('div.grid-wrap');
-  const empty = h('div.empty-state', h('div.big-mark'), h('p', 'Waiting for Resolume…'), h('p.dim', 'Make sure Arena/Avenue is running with the webserver enabled.'));
-  root.append(h('div.launch-head', deckBar, tools), banner, gridWrap, empty);
+  const empty = h('div.empty-state', IMM.lockup('pulse'), h('p', 'Waiting for Resolume…'), h('p.dim', 'Make sure Arena/Avenue is running with the webserver enabled.'));
+  const head = h('div.launch-head', { hidden: true }, deckBar, tools);
+  gridWrap.hidden = true; // shown once Resolume sends the composition
+  root.append(head, banner, gridWrap, empty);
 
   modeSeg.addEventListener('click', (e) => {
     const b = e.target.closest('[data-mode]');
@@ -132,6 +134,8 @@
     clear(gridWrap);
     const c = model.comp;
     empty.hidden = !!c;
+    gridWrap.hidden = !c;
+    head.hidden = !c; // nothing to control until Resolume answers
     if (!c) return;
     renderDecks();
 
@@ -219,7 +223,7 @@
     const name = h('span.lh-name', model.layerName(l));
     const level = h('div.lh-level', h('div.lh-level-fill'));
     const clearBtn = h('button.lh-btn.clear', { type: 'button', title: 'Clear layer' }, '✕');
-    const bBtn = IMM.ui.toggle(scope, l.bypassed, { label: 'B', cls: 'lh-btn', title: 'Bypass' });
+    const bBtn = IMM.ui.toggle(scope, l.bypassed, { label: 'B', cls: 'lh-btn byp', title: 'Bypass' });
     const sBtn = IMM.ui.toggle(scope, l.solo, { label: 'S', cls: 'lh-btn solo', title: 'Solo' });
     const el = h('div.cell.layerhead' + (inGroup ? '.ingroup' : ''), { 'data-layer': l.id },
       h('div.lh-top', name), h('div.lh-btns', clearBtn, bBtn, sBtn), level);
@@ -238,7 +242,7 @@
   function groupHeader(g) {
     const name = h('span.lh-name', model.groupName(g));
     const clearBtn = h('button.lh-btn.clear', { type: 'button', title: 'Clear group' }, '✕');
-    const bBtn = IMM.ui.toggle(scope, g.bypassed, { label: 'B', cls: 'lh-btn', title: 'Bypass' });
+    const bBtn = IMM.ui.toggle(scope, g.bypassed, { label: 'B', cls: 'lh-btn byp', title: 'Bypass' });
     const sBtn = IMM.ui.toggle(scope, g.solo, { label: 'S', cls: 'lh-btn solo', title: 'Solo' });
     const el = h('div.cell.grouphead', { 'data-group': g.id }, h('div.lh-top', h('span.gh-tag', 'GROUP'), name), h('div.lh-btns', clearBtn, bBtn, sBtn));
     scope.add(params.watch(g.name, () => { name.textContent = model.groupName(g); }));
