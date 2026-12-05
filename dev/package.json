@@ -1,0 +1,14 @@
+{
+  "name": "imminence-resolume-dev",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Dev tools for the Imminence Resolume controller: a mock Resolume Arena server and end-to-end tests.",
+  "type": "module",
+  "scripts": {
+    "mock": "node mock-resolume.mjs",
+    "test": "node ../tests/e2e.cjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
