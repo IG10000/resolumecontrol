@@ -45,7 +45,7 @@ export function createTusHandler(base, hooks) {
   const fail = (res, status, message) => { common(res); res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(message || ''); };
 
   return async function handle(req, res, pathname) {
-    if (!pathname.startsWith(base)) return false;
+    if (pathname !== base && !pathname.startsWith(base + '/')) return false;
     const id = pathname.slice(base.length).replace(/^\/+/, '');
     if (req.method === 'OPTIONS') {
       common(res);

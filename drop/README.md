@@ -1,0 +1,101 @@
+# Imminence Drop
+
+Clients send content from their phone. Drop converts it for Resolume, shows
+them exactly how it looks on your real screens, and puts it in an **UPLOADS**
+column on the layer that feeds the screen they picked. Nothing plays until you
+fire it.
+
+How it works, in one line: phone uploads to a small program on your Resolume
+computer → FFmpeg converts it (DXV, or HAP Alpha when it has transparency,
+PNG for pictures, WAV for sound) → Drop tells Resolume to load it into a free
+UPLOADS cell, not playing.
+
+- Clients join with your event code. You get a PIN-locked page to watch it all.
+- Uploads of any size carry on after Wi-Fi drops or the page closes.
+- The preview uses your Advanced Output setup, slice by slice.
+- The picture is sized to the screen before it reaches Resolume (Fit, Fill or
+  Stretch, the client's choice), and the clip is placed on that screen's area.
+- A second upload for the same layer goes to a new column, UPLOADS 2, and so on.
+  Drop only adds columns at the end and only fills empty cells, so nothing that
+  is playing is touched.
+- Uploaded clips are orange, named "Client · file name", and set to ignore
+  column triggers.
+
+**Never fire the UPLOADS column header.** Fire uploaded clips one at a time.
+The empty cells in that column can stop what's playing on those layers. The
+controller app asks before firing a column named UPLOADS.
+
+## Set it up on the Resolume computer (once)
+
+Do these in order. Each step says what you should see.
+
+1. Open the Start menu, type **cmd**, and open **Command Prompt**.
+   You see a black window.
+2. Type `winget install OpenJS.NodeJS.LTS` and press Enter. Wait until it says it's done.
+   You see "Successfully installed".
+3. Type `winget install Gyan.FFmpeg` and press Enter.
+   You see "Successfully installed". This is the full FFmpeg build, which can make DXV and HAP.
+4. Close the Command Prompt window and open a new one (so it finds the new programs).
+5. Type `ffmpeg -version` and press Enter.
+   The first line says `ffmpeg version 8` (or 7.1 or newer). If it says "not recognized", restart the computer and try again.
+6. On GitHub, open the **resolumecontrol** repository, switch to the branch
+   **claude/drop-client-uploads**, press **Code**, then **Download ZIP**.
+7. Unzip it somewhere simple, like `Documents\Imminence`.
+   You see a folder called `drop` inside.
+8. In Resolume Arena, open **Preferences**, go to **Webserver**, and turn it on (port 8080).
+9. Open the `drop` folder and double-click **start-drop.cmd**.
+   A window opens and says **IMMINENCE DROP is running**, with the client link, the event code and your PIN.
+10. If Windows asks about the firewall, tick **Private networks** and press **Allow access**.
+11. On the Resolume computer, open a browser and go to `http://localhost:8090/admin`. Type the PIN.
+    You see your Drop page: Resolume says **Connected**, FFmpeg says **DXV ready**.
+12. Under **Screens and layers**, pick your setup in the list and press **Load**.
+    (Drop finds the files in Documents > Resolume Arena. You can also press **Upload a file**.)
+    You see each screen with a small map of where it sits.
+13. Next to each screen, pick the layer that feeds it, then press **Save screens**.
+    Only screens with a layer show up for clients.
+14. Under **Settings**, type the event name and press **Save settings**.
+
+Before each event: start Drop (step 9), check step 11, and give clients the
+link and the code from your Drop page. Press **New code** after the event so old
+guests can't send any more.
+
+Your phone and the clients' phones must be on the same Wi-Fi or network as the
+Resolume computer.
+
+## Test it before a real event
+
+1. **DXV works.** On your Drop page, FFmpeg says **DXV ready**.
+   If it says No DXV, videos still work but become HAP. Install a newer FFmpeg (step 3).
+2. **A phone can send.** On your phone, open the client link, type a name and the code, add a short video, pick a screen and press **Send to the VJ**.
+   The phone says **With the VJ**. In Resolume, a new **UPLOADS** column appears at the end, and an orange clip with your name sits on the layer you mapped. It is not playing.
+3. **It lands in the right place.** Fire that clip.
+   It shows on the screen you picked, framed like the phone preview.
+   If it is on the right screen but too high or too low, tick **Flip up and down** in Settings, save, and press **Load again** on the upload. Tell me if that was needed.
+4. **Playing clips are safe.** Play something on the same layer, then send another file from the phone.
+   A column **UPLOADS 2** appears. What was playing keeps playing with no blink.
+5. **Your selection stays.** Select a clip in Resolume, then send a file.
+   Your selected clip is still selected after it loads.
+6. **Transparency.** Send a PNG or video with a see-through background.
+   Your Drop page shows HAP Alpha or PNG, and you can see layers below it through the empty parts.
+7. **Big file and dropped Wi-Fi.** Send a large file (1 GB or more). Halfway, turn the phone's Wi-Fi off, wait 10 seconds, turn it back on.
+   The upload carries on from where it stopped.
+8. **The guard.** In the Imminence controller, tap the **UPLOADS** column header.
+   It asks before firing. Press cancel.
+
+## Good to know
+
+- Converted clips are saved in `Documents\Imminence Drop\media\<event>\<client>`.
+  Change the folder in Settings if you want them on another drive.
+- Converting uses spare CPU at low priority, one file at a time.
+- Files Drop can't use (PDFs, documents, playlists) are refused with a plain message on the client's phone.
+- If Resolume is closed when a clip is ready, Drop waits and loads it when Resolume is back.
+- Options for start-drop.cmd: `--port 8090`, `--resolume 127.0.0.1:8080`, `--pin 123456`, `--data "D:\Drop"`.
+
+## For development
+
+```
+cd dev
+npm run test:drop      # needs ffmpeg and ffprobe on PATH
+npm run mock           # mock Resolume on 8080
+npm run drop -- --resolume 127.0.0.1:8080
+```

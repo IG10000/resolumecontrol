@@ -29,6 +29,15 @@ The header always shows the BPM with a beat light and a big **TAP** button.
 
 ---
 
+## Client uploads (Imminence Drop)
+
+`drop/` is a separate helper that runs on the Resolume computer. Clients send
+content from their phones; it's converted (DXV, HAP Alpha, PNG, WAV), previewed
+on your real screen and slice layout, and loaded, not playing, into an
+**UPLOADS** column on the layer for the screen they picked. Setup and test steps
+are in [drop/README.md](drop/README.md). The controller asks before firing a
+column named UPLOADS, and More → Client uploads opens Drop.
+
 ## Setup (Resolume 7.23)
 
 ### 1. Turn on Resolume's webserver

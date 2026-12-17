@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "mock": "node mock-resolume.mjs",
-    "test": "node ../tests/e2e.cjs"
+    "test": "node ../tests/e2e.cjs",
+    "test:drop": "node ../tests/drop.cjs",
+    "drop": "node ../drop/server.mjs"
   },
   "dependencies": {
     "ws": "^8.18.0"

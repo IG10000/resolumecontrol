@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made-up Advanced Output preset for the Drop tests: two screens.
+     "LED Left" reads the left half of a 1920x1080 composition.
+     "LED Right" reads x 960..1920, y 140..1040 from layer 3, as two panels
+     placed side by side on the output. -->
+<XmlState name="Test rig">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="20" microVersion="0"/>
+  <ScreenSetup name="ScreenSetup">
+    <CurrentCompositionTextureSize width="1920" height="1080"/>
+    <screens>
+      <Screen name="Screen" uniqueId="1001">
+        <Params name="Params"><Param name="Name" value="LED Left"/><Param name="Enabled" value="1"/></Params>
+        <layers>
+          <Slice uniqueId="2001">
+            <Params name="Common"><Param name="Name" value="Left panel"/><Param name="Enabled" value="1"/></Params>
+            <Params name="Input"><ParamChoice name="Input Source" value="0:1"/></Params>
+            <InputRect orientation="0"><v x="0" y="0"/><v x="960" y="0"/><v x="960" y="1080"/><v x="0" y="1080"/></InputRect>
+            <OutputRect orientation="0"><v x="0" y="0"/><v x="960" y="0"/><v x="960" y="1080"/><v x="0" y="1080"/></OutputRect>
+          </Slice>
+        </layers>
+      </Screen>
+      <Screen name="Screen" uniqueId="1002">
+        <Params name="Params"><Param name="Name" value="LED Right"/><Param name="Enabled" value="1"/></Params>
+        <layers>
+          <Slice uniqueId="2002">
+            <Params name="Common"><Param name="Name" value="Top"/></Params>
+            <Params name="Input"><ParamChoice name="Input Source" value="1:3"/></Params>
+            <InputRect orientation="0"><v x="960" y="140.0001220703125"/><v x="1920" y="140"/><v x="1920" y="590"/><v x="960" y="590"/></InputRect>
+            <OutputRect orientation="0"><v x="0" y="0"/><v x="960" y="0"/><v x="960" y="450"/><v x="0" y="450"/></OutputRect>
+          </Slice>
+          <Slice uniqueId="2003">
+            <Params name="Common"><Param name="Name" value="Bottom"/></Params>
+            <Params name="Input"><ParamChoice name="Input Source" value="1:3"/></Params>
+            <InputRect orientation="0"><v x="960" y="590"/><v x="1920" y="590"/><v x="1920" y="1040"/><v x="960" y="1040"/></InputRect>
+            <OutputRect orientation="0"><v x="960" y="0"/><v x="1920" y="0"/><v x="1920" y="450"/><v x="960" y="450"/></OutputRect>
+          </Slice>
+          <DmxSlice uniqueId="2004"><InputRect orientation="0"><v x="0" y="0"/><v x="1" y="0"/><v x="1" y="1"/><v x="0" y="1"/></InputRect><OutputRect orientation="0"><v x="0" y="0"/><v x="1" y="0"/><v x="1" y="1"/><v x="0" y="1"/></OutputRect></DmxSlice>
+        </layers>
+      </Screen>
+    </screens>
+  </ScreenSetup>
+</XmlState>
