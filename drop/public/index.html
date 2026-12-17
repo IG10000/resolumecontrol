@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0A08">
+  <title>Imminence Drop</title>
+  <link rel="icon" type="image/png" href="/assets/icon-192.png">
+  <link rel="apple-touch-icon" href="/assets/icon-180.png">
+  <link rel="stylesheet" href="/assets/drop.css">
+</head>
+<body>
+  <header class="top">
+    <img class="mark" src="/assets/wordmark.svg" alt="Imminence">
+    <span class="tag">Drop</span>
+    <div class="who" id="who"></div>
+  </header>
+
+  <main id="join" hidden>
+    <h1>Send your content to the screens</h1>
+    <p class="lead">Ask the VJ for tonight's code, then add your videos and pictures.</p>
+    <form class="card stack" id="joinForm" autocomplete="off">
+      <label class="field"><span>Your name or company</span><input class="input" id="joinName" maxlength="40" required></label>
+      <label class="field"><span>Event code</span><input class="input code" id="joinCode" maxlength="12" required autocapitalize="characters"></label>
+      <div class="err" id="joinErr" role="alert" style="color:var(--danger)"></div>
+      <button class="btn gold big" type="submit">Continue</button>
+    </form>
+  </main>
+
+  <main id="app" hidden>
+    <label class="drop-zone" id="pick">
+      <strong>Add videos or pictures</strong>
+      <span class="small muted">Any size. Keep this page open while it uploads.</span>
+      <input type="file" id="files" multiple hidden>
+    </label>
+    <p class="tiny" style="margin-top:10px">Big files take a while on Wi-Fi. If the page closes, pick the same file again and it carries on where it stopped.</p>
+    <div id="noScreens" class="notice warn" hidden>The VJ hasn't opened any screens yet. You can upload now and send it when they do.</div>
+    <h2 id="listTitle" hidden>Your files</h2>
+    <div id="list"></div>
+  </main>
+
+  <template id="itemTpl">
+    <div class="card item">
+      <div class="row">
+        <div class="grow">
+          <div class="name"></div>
+          <div class="meta"></div>
+        </div>
+        <span class="status"></span>
+      </div>
+      <div class="bar" style="margin-top:10px" hidden><i></i></div>
+      <div class="err" hidden></div>
+      <div class="stage" hidden>
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <div class="seg view">
+            <button type="button" data-view="screen" aria-pressed="true">On the screen</button>
+            <button type="button" data-view="stage" aria-pressed="false">Whole stage</button>
+          </div>
+          <button class="btn small ghost play" type="button" hidden>Pause</button>
+        </div>
+        <div class="pv"><canvas></canvas><span class="badge"></span></div>
+        <div class="small muted approx" style="margin-top:6px" hidden>This screen has angled or warped panels, so the preview is close but not exact.</div>
+        <div style="margin-top:14px" class="pick-screen">
+          <div class="small muted" style="margin-bottom:6px">Which screen?</div>
+          <div class="chips screens"></div>
+        </div>
+        <div style="margin-top:14px" class="row">
+          <div class="seg fit">
+            <button type="button" data-fit="fit" aria-pressed="true">Fit</button>
+            <button type="button" data-fit="fill" aria-pressed="false">Fill</button>
+            <button type="button" data-fit="stretch" aria-pressed="false">Stretch</button>
+          </div>
+          <span class="small muted fit-help"></span>
+        </div>
+      </div>
+      <div class="audio-note small muted" style="margin-top:10px" hidden>Sound only. It goes to the VJ as an audio clip.</div>
+      <div class="slot" hidden></div>
+      <div class="row actions" style="margin-top:14px">
+        <button class="btn gold send grow" type="button" hidden>Send to the VJ</button>
+        <button class="btn small danger remove" type="button" hidden>Remove</button>
+      </div>
+    </div>
+  </template>
+
+  <script src="/assets/preview.js"></script>
+  <script src="/assets/drop.js"></script>
+</body>
+</html>

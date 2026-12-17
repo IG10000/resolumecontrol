@@ -186,10 +186,18 @@
       el.classList.toggle('live', !!on);
     }));
     if (col.selected) scope.add(params.watch(col.selected, (p) => el.classList.toggle('sel', !!(p && p.value))));
+    // UPLOADS columns hold clients' clips (Imminence Drop). Firing the whole
+    // column would also fire its empty cells, which can stop other layers, so ask first.
+    const isUploads = () => /^UPLOADS(\s+\d+)?$/i.test(String(model.columnName(col) || '').trim());
     triggerBehaviour(el, {
       down: () => ops.columnDown(col),
       up: () => ops.columnUp(col),
-      fire: () => ops.columnFire(col),
+      guard: isUploads,
+      fire: () => {
+        if (!isUploads()) return ops.columnFire(col);
+        IMM.confirmDialog(`Fire the whole ${model.columnName(col)} column?`, 'Its empty cells can stop what is playing on those layers. Fire uploaded clips one at a time instead.', 'Fire column')
+          .then((ok) => ok && ops.columnFire(col));
+      },
       edit: () => ops.columnSelect(col),
       long: () => columnMenu(col),
     });
@@ -360,7 +368,7 @@
     press(el, {
       down: (e) => {
         el.classList.add('pressing');
-        if (mode === 'play' && settings.get('triggerMode') === 'instant' && fns.down && !swapFrom) {
+        if (mode === 'play' && settings.get('triggerMode') === 'instant' && fns.down && !swapFrom && !(fns.guard && fns.guard())) {
           fns.down(); downSent = true; haptic();
         }
       },
@@ -371,7 +379,7 @@
       },
       tap: () => {
         if (mode === 'edit') { fns.edit && fns.edit(); haptic(); return; }
-        if (settings.get('triggerMode') === 'instant' && fns.down && !swapFrom) return; // already fired on touch
+        if (settings.get('triggerMode') === 'instant' && fns.down && !swapFrom && !(fns.guard && fns.guard())) return; // already fired on touch
         fns.fire && fns.fire();
         haptic();
         el.classList.add('flash');

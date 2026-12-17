@@ -14,7 +14,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { WebSocketServer } from 'ws';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const APP_DIR = path.resolve(here, '..', 'imminence');
@@ -30,6 +29,8 @@ const PORT = parseInt(argVal('--port', process.env.PORT || '8080'), 10);
 // tests run the mock both ways.
 const EFFECT_BASE = parseInt(argVal('--effect-base', process.env.EFFECT_BASE || '0'), 10);
 const QUIET = args.includes('--quiet');
+// Real Arena may select a clip when a file is opened into it; this flag mimics that.
+const SELECT_ON_OPEN = args.includes('--select-on-open');
 const log = (...a) => { if (!QUIET) console.log(...a); };
 
 // ---------------------------------------------------------------------------
@@ -582,6 +583,8 @@ function doPost(pathStr, body) {
     const fresh = makeClip(1, 1, true);
     Object.assign(clip, { ...fresh, id: clip.id, name: P.str(name.replace(/\.[a-z0-9]+$/i, '')), selected: clip.selected });
     clip.thumbnail = { last_update: String(Date.now()), is_default: false };
+    clip._source = src; // test hook: which file was opened
+    if (SELECT_ON_OPEN) selectOnly([...allClips()], clip);
     return null;
   }
   if (r.kind === 'clip' && verb === 'clear') {
@@ -807,6 +810,12 @@ const server = http.createServer(async (req, res) => {
 
   // Test hook: drop every WebSocket connection (simulates Wi-Fi loss).
   if (p === '/__mock/drop') { for (const c of clients) c.ws.terminate(); return empty(res); }
+  // Test hook: every filled clip with the file it was opened from (Drop tests).
+  if (p === '/__mock/sources') {
+    const out = [];
+    comp.layers.forEach((l, li) => l.clips.forEach((c, ci) => { if (c._source) out.push({ id: c.id, layer: li + 1, column: ci + 1, source: c._source }); }));
+    return json(res, 200, out);
+  }
 
   // Static app files.
   if (p === '/' || p === '/index.html') { res.writeHead(302, { Location: '/imminence/' }); return res.end(); }
@@ -844,13 +853,17 @@ function resetParam(p) {
 // WebSocket server
 // ---------------------------------------------------------------------------
 
-const wss = new WebSocketServer({ noServer: true });
+// The 'ws' package is only needed for the controller's live updates. Without
+// it (npm install not run) the REST API still works, which is all Drop needs.
+let WebSocketServer = null;
+try { ({ WebSocketServer } = await import('ws')); } catch { console.error('mock: the "ws" package is not installed (run npm install in dev/); WebSocket updates are off, REST still works.'); }
+const wss = WebSocketServer ? new WebSocketServer({ noServer: true }) : null;
 server.on('upgrade', (req, socket, head) => {
-  if (!req.url.startsWith('/api/v1')) { socket.destroy(); return; }
+  if (!wss || !req.url.startsWith('/api/v1')) { socket.destroy(); return; }
   wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
 });
 
-wss.on('connection', (ws) => {
+if (wss) wss.on('connection', (ws) => {
   const client = { ws, subs: new Map() };
   clients.add(client);
   log('ws connected, clients:', clients.size);

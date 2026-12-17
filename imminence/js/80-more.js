@@ -92,6 +92,17 @@
       wrap.appendChild(d.card);
     }
 
+    // ---- client uploads (Drop helper on the Resolume computer)
+    {
+      const s = ui.section('Client uploads', 'more.drop', { open: false });
+      const url = `http://${location.hostname}:8090/admin`;
+      s.body.append(
+        h('p.hint', 'Clients send content with Imminence Drop. It lands, not playing, in the UPLOADS columns. Fire those clips one at a time, never the UPLOADS column header.'),
+        h('div.btn-row', h('a.btn.primary', { href: url, target: '_blank', rel: 'noopener' }, 'Open Drop')),
+        h('p.dim', 'Drop has to be running on the Resolume computer.'));
+      wrap.appendChild(s.card);
+    }
+
     // ---- app settings
     {
       const s = ui.section('App settings', 'more.settings');
