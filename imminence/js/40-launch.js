@@ -23,7 +23,7 @@
   const banner = h('div.banner', { hidden: true });
   const tools = h('div.launch-tools', modeSeg, h('div.spacer'), sizeBtn, lockBtn, killBtn);
   const gridWrap = h('div.grid-wrap');
-  const empty = h('div.empty-state', IMM.lockup('pulse'), h('p', 'Waiting for Resolume…'), h('p.dim', 'Make sure Arena/Avenue is running with the webserver enabled.'));
+  const empty = h('div.empty-state', IMM.imp('sleep', 88) || IMM.lockup('pulse'), h('p', 'Waiting for Resolume…'), h('p.dim', 'Make sure Arena/Avenue is running with the webserver enabled.'));
   const head = h('div.launch-head', { hidden: true }, deckBar, tools);
   gridWrap.hidden = true; // shown once Resolume sends the composition
   root.append(head, banner, gridWrap, empty);
@@ -180,7 +180,8 @@
   function columnCell(col) {
     const label = h('span.col-name', model.columnName(col));
     const el = h('div.cell.colhead', { 'data-col': col.id }, label);
-    scope.add(params.watch(col.name, () => { label.textContent = model.columnName(col); }));
+    // UPLOADS columns hold clients' clips: tinted teal so they read as uploads, not show content.
+    scope.add(params.watch(col.name, () => { label.textContent = model.columnName(col); el.classList.toggle('uploads', /^UPLOADS(\s+\d+)?$/i.test(String(model.columnName(col) || '').trim())); }));
     if (col.connected) scope.add(params.watch(col.connected, (p) => {
       const on = p && (typeof p.index === 'number' ? p.index >= 3 : !!p.value);
       el.classList.toggle('live', !!on);

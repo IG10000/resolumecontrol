@@ -21,8 +21,14 @@
       const prev = views[app.current];
       if (prev && prev.hide && app.current !== name) prev.hide();
       app.current = name;
-      for (const [k, v] of Object.entries(views)) v.el.hidden = k !== name;
+      for (const [k, v] of Object.entries(views)) {
+        const was = v.el.hidden;
+        v.el.hidden = k !== name;
+        // A quick fade (opacity only) when a tab opens; never on the tab you're already on.
+        if (k === name && was) { v.el.classList.remove('view-in'); void v.el.offsetWidth; v.el.classList.add('view-in'); }
+      }
       for (const b of tabbar.querySelectorAll('[data-tab]')) b.classList.toggle('active', b.dataset.tab === name);
+      placeMarker();
       if (views[name].show) views[name].show();
       IMM.store.set('tab', name);
       if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
@@ -37,6 +43,26 @@
     },
   };
   IMM.app = app;
+
+  // The gold marker slides under the active tab.
+  const marker = tabbar.querySelector('.tab-marker');
+  function placeMarker() {
+    const b = tabbar.querySelector('[data-tab].active');
+    if (!marker || !b) return;
+    const w = Math.round(b.offsetWidth * 0.42);
+    marker.style.width = w + 'px';
+    marker.style.transform = `translateX(${Math.round(b.offsetLeft + (b.offsetWidth - w) / 2)}px)`;
+  }
+  window.addEventListener('resize', placeMarker);
+
+  // Look settings: Booth dim, the breathing live glow.
+  function applyLook() {
+    document.documentElement.classList.toggle('booth-dim', !!settings.get('boothDim'));
+    document.body.classList.toggle('live-glow', settings.get('liveGlow') !== false);
+  }
+  settings.on('boothDim', applyLook);
+  settings.on('liveGlow', applyLook);
+  applyLook();
 
   tabbar.addEventListener('click', (e) => {
     const b = e.target.closest('[data-tab]');
@@ -84,7 +110,12 @@
     tempoScope.dispose();
     tempoScope = new Scope();
     const tc = c && c.tempocontroller;
-    if (tc && tc.tempo) tempoScope.add(params.watch(tc.tempo, (p) => { bpm = p ? Number(p.value) : 0; bpmVal.textContent = bpm ? bpm.toFixed(1) : '---'; }));
+    if (tc && tc.tempo) tempoScope.add(params.watch(tc.tempo, (p) => {
+      bpm = p ? Number(p.value) : 0;
+      bpmVal.textContent = bpm ? bpm.toFixed(1) : '---';
+      // Live clips breathe once per beat.
+      if (bpm > 20) document.documentElement.style.setProperty('--beat', Math.round(60000 / bpm) + 'ms');
+    }));
   });
   function tempo() { return model.comp && model.comp.tempocontroller; }
   // TAP: press/release the real tempo_tap event so Resolume measures the timing itself.
@@ -140,6 +171,8 @@
     if (e.key === 't' || e.key === 'T') { tapBtn.dispatchEvent(new PointerEvent('pointerdown', { button: 0 })); setTimeout(tapUp, 50); }
   });
 
+  document.body.classList.toggle('perf-lock', !!settings.get('perfLock'));
+  settings.on('perfLock', (v) => document.body.classList.toggle('perf-lock', !!v));
   renderConn();
   conn.open();
   // A link to #uploads (or any tab) opens that tab.

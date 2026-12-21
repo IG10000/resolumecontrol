@@ -14,7 +14,8 @@
 
   const root = document.getElementById('view-uploads');
   const tabBtn = document.querySelector('#tabbar [data-tab="uploads"]');
-  const viaHelper = /^\/vj(\/|$)/.test(location.pathname);
+  // The demo pages (dev/demo) set IMM_VIA_HELPER, since they aren't served from /vj/.
+  const viaHelper = window.IMM_VIA_HELPER === true || /^\/vj(\/|$)/.test(location.pathname);
 
   const S = {
     mode: viaHelper ? 'checking' : 'classic', // checking | login | ready | unreachable | classic
@@ -55,7 +56,7 @@
     const input = h('input.input.pin-input#vj-pin', { type: 'password', inputmode: 'numeric', autocomplete: 'current-password', maxlength: '12', placeholder: 'PIN', 'aria-label': 'PIN' });
     const err = h('div.login-err', msg || '');
     const btn = h('button.btn.primary.wide', { type: 'submit' }, 'Open');
-    const form = h('form.login-card', IMM.lockup('login-lockup'),
+    const form = h('form.login-card', IMM.imp('wake', 84), IMM.lockup('login-lockup'),
       h('div.login-title', 'Your VJ app'),
       h('p.hint', 'Enter the PIN shown in the Imminence window on the Resolume computer. This phone stays logged in for 30 days.'),
       input, err, btn);
@@ -147,7 +148,12 @@
       const it = JSON.parse(e.data);
       const prev = S.items.get(it.id);
       S.items.set(it.id, it);
-      if (prev && prev.status !== 'done' && it.status === 'done' && it.slot) toast(`In Resolume: ${it.name} → ${it.slot.layerName} · ${it.slot.columnName}`, 'ok', 3200);
+      // The peak moment: a client's file has landed in Resolume.
+      if (prev && prev.status !== 'done' && it.status === 'done' && it.slot) {
+        IMM.celebrate(`${it.name} is in Resolume · ${it.slot.layerName}, ${it.slot.columnName}`, 'happy');
+        IMM.tonight.bump('delivered');
+        fresh.add(it.id);
+      }
       if (!prev && it.status === 'uploading') toast(`${it.client} is sending ${it.name}`, 'info', 2200);
       itemsChanged();
     });
@@ -180,6 +186,7 @@
 
   // ------------------------------------------------------------ view
   const els = {};
+  const fresh = new Set(); // items that just landed, for a short highlight
   function render() {
     if (!S.visible) return;
     clear(root);
@@ -320,13 +327,13 @@
     renderScreens();
     const form = els.settings;
     if (form && !form.dataset.touched) {
-      form.eventName.value = st.event.name;
-      form.maxUploadGB.value = st.maxUploadGB;
-      form.resolume.value = st.resolumeHost;
-      form.ffmpeg.value = f.ffmpeg || '';
-      form.ffprobe.value = f.ffprobe || '';
-      form.mediaDir.value = st.mediaDir || '';
-      form.yUp.checked = !!st.yUp;
+      form.elements.eventName.value = st.event.name;
+      form.elements.maxUploadGB.value = st.maxUploadGB;
+      form.elements.resolume.value = st.resolumeHost;
+      form.elements.ffmpeg.value = f.ffmpeg || '';
+      form.elements.ffprobe.value = f.ffprobe || '';
+      form.elements.mediaDir.value = st.mediaDir || '';
+      form.elements.yUp.checked = !!st.yUp;
     }
   }
   bus.on('status', () => { if (S.visible) renderStatus(); });
@@ -344,7 +351,10 @@
     if (!box || !box.isConnected) return;
     clear(box);
     const list = [...S.items.values()].sort((a, b) => b.createdAt - a.createdAt);
-    if (!list.length) { box.appendChild(h('p.dim.center-note', 'Nothing yet. Clients\' files show up here as they send them.')); return; }
+    if (!list.length) {
+      box.appendChild(h('div.empty-state', IMM.imp('sleep', 76), h('p', 'No uploads yet'), h('p.dim', 'Clients\' files show up here as they send them. Share the link and code above.')));
+      return;
+    }
     for (const it of list) {
       let pct = '';
       if (it.status === 'uploading') pct = ` ${Math.floor((it.received / it.size) * 100) || 0}%`;
@@ -365,8 +375,14 @@
       }
       actions.append(h('button.btn.sm.ghost', { type: 'button', 'aria-label': 'Remove from the list', onclick: () => removeItem(it) }, '✕'));
       const pill = h('span.pill.' + (CLS[it.status] || 'plain'), (LABEL[it.status] || it.status) + pct);
-      box.appendChild(h('div.up-item',
-        thumb ? h('img.up-thumb', { src: thumb, alt: '', loading: 'lazy' }) : h('div.up-thumb'),
+      // A ring fills while the file uploads or converts; a check once it's in Resolume.
+      const p = it.status === 'uploading' ? (it.received / it.size) * 100 : it.status === 'converting' ? it.progress * 100 : null;
+      const badge = p !== null ? h('span.up-ring', { style: { '--p': Math.max(2, Math.min(100, p)).toFixed(1) } })
+        : it.status === 'done' ? h('span.up-check', { html: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' }) : null;
+      const cls = 'div.up-item' + (it.status === 'done' ? '.done' : '') + (it.status === 'failed' ? '.failed' : '') + (fresh.has(it.id) ? '.fresh' : '');
+      fresh.delete(it.id);
+      box.appendChild(h(cls,
+        h('div.up-thumb-wrap', thumb ? h('img.up-thumb', { src: thumb, alt: '', loading: 'lazy' }) : h('div.up-thumb'), badge),
         h('div.up-main',
           h('div.up-name', it.name),
           h('div.up-meta', `${it.client} · ${meta}`),
@@ -467,13 +483,13 @@
     e.preventDefault();
     const f = e.target;
     const json = {
-      event: { name: f.eventName.value, hours: f.hours.value ? Number(f.hours.value) : undefined },
-      maxUploadGB: Number(f.maxUploadGB.value), resolume: f.resolume.value.trim(), ffmpeg: f.ffmpeg.value, ffprobe: f.ffprobe.value,
-      mediaDir: f.mediaDir.value, yUp: f.yUp.checked,
+      event: { name: f.elements.eventName.value, hours: f.elements.hours.value ? Number(f.elements.hours.value) : undefined },
+      maxUploadGB: Number(f.elements.maxUploadGB.value), resolume: f.elements.resolume.value.trim(), ffmpeg: f.elements.ffmpeg.value, ffprobe: f.elements.ffprobe.value,
+      mediaDir: f.elements.mediaDir.value, yUp: f.elements.yUp.checked,
     };
     try {
       S.status = await api('/settings', { method: 'PUT', json });
-      delete f.dataset.touched; f.hours.value = '';
+      delete f.dataset.touched; f.elements.hours.value = '';
       els.setSaved.textContent = 'Saved';
       bus.emit('status');
     } catch (err) { toast(err.message, 'error', 3500); }

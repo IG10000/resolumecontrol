@@ -1,4 +1,17 @@
-# Imminence Drop
+# Imminence: your VJ app and client uploads
+
+Since December 2026 this folder runs **one app** for you: the Resolume
+controller (Launch, Mix, Inspect, Library, Uploads, More) and the client
+uploads, at one address with one PIN. Start it on the Resolume computer and
+open `http://<this-pc-ip>:8090/vj` on your phone. Clients use their own link,
+`http://<this-pc-ip>:8090/`. Your old address, `/admin`, now opens the Uploads tab.
+
+The app talks to Resolume through this program, so your phone only needs this
+one address. Your PIN keeps clients (and anyone else on the Wi-Fi) away from
+the show controls. A phone stays logged in for 30 days, and **More > Upload
+settings > Log this phone out** ends it.
+
+## Client uploads (Drop)
 
 Clients send content from their phone. Drop converts it for Resolume, shows
 them exactly how it looks on your real screens, and puts it in an **UPLOADS**
@@ -10,7 +23,7 @@ computer → FFmpeg converts it (DXV, or HAP Alpha when it has transparency,
 PNG for pictures, WAV for sound) → Drop tells Resolume to load it into a free
 UPLOADS cell, not playing.
 
-- Clients join with your event code. You get a PIN-locked page to watch it all.
+- Clients join with your event code. You watch it all in your app's Uploads tab.
 - Uploads of any size carry on after Wi-Fi drops or the page closes.
 - The preview uses your Advanced Output setup, slice by slice.
 - The picture is sized to the screen before it reaches Resolume (Fit, Fill or
@@ -39,24 +52,25 @@ Do these in order. Each step says what you should see.
 5. Type `ffmpeg -version` and press Enter.
    The first line says `ffmpeg version 8` (or 7.1 or newer). If it says "not recognized", restart the computer and try again.
 6. On GitHub, open the **resolumecontrol** repository, switch to the branch
-   **claude/drop-client-uploads**, press **Code**, then **Download ZIP**.
+   **claude/one-app** (or **main** once it's merged), press **Code**, then **Download ZIP**.
 7. Unzip it somewhere simple, like `Documents\Imminence`.
-   You see a folder called `drop` inside.
+   You see the folders `drop` and `imminence` inside. Keep them side by side.
 8. In Resolume Arena, open **Preferences**, go to **Webserver**, and turn it on (port 8080).
-9. Open the `drop` folder and double-click **start-drop.cmd**.
-   A window opens and says **IMMINENCE DROP is running**, with the client link, the event code and your PIN.
+9. Open the `drop` folder and double-click **start-imminence.cmd**.
+   A window opens and says **IMMINENCE is running**, with your app's address, your PIN, the client link and the event code.
 10. If Windows asks about the firewall, tick **Private networks** and press **Allow access**.
-11. On the Resolume computer, open a browser and go to `http://localhost:8090/admin`. Type the PIN.
-    You see your Drop page: Resolume says **Connected**, FFmpeg says **DXV ready**.
-12. Under **Screens and layers**, pick your setup in the list and press **Load**.
+11. On your phone (same Wi-Fi), open the **Your app** address from that window, for example `http://192.168.1.20:8090/vj`. Type the PIN.
+    You see Imp, then the clip grid from Resolume. Add it to your home screen for a full-screen app.
+    Open the **Uploads** tab, then **Resolume, FFmpeg and disk**: Resolume shows its version, FFmpeg says it makes DXV.
+12. In **Uploads**, open **Screens and layers**, pick your setup in the list and press **Load**.
     (Drop finds the files in Documents > Resolume Arena. You can also press **Upload a file**.)
     You see each screen with a small map of where it sits.
 13. Next to each screen, pick the layer that feeds it, then press **Save screens**.
     Only screens with a layer show up for clients.
-14. Under **Settings**, type the event name and press **Save settings**.
+14. Under **Upload settings**, type the event name and press **Save settings**.
 
-Before each event: start Drop (step 9), check step 11, and give clients the
-link and the code from your Drop page. Press **New code** after the event so old
+Before each event: start Imminence (step 9), check step 11, and give clients the
+link and the code from the Uploads tab. Press **New code** after the event so old
 guests can't send any more.
 
 Your phone and the clients' phones must be on the same Wi-Fi or network as the
@@ -64,7 +78,8 @@ Resolume computer.
 
 ## Test it before a real event
 
-1. **DXV works.** On your Drop page, FFmpeg says **DXV ready**.
+0. **One app.** On your phone, open the app address and type the PIN. Launch shows your clips, a tap fires one in Resolume, and the BPM matches Arena. Then open Uploads: it shows the event code.
+1. **DXV works.** In Uploads > Resolume, FFmpeg and disk, FFmpeg says videos become DXV.
    If it says No DXV, videos still work but become HAP. Install a newer FFmpeg (step 3).
 2. **A phone can send.** On your phone, open the client link, type a name and the code, add a short video, pick a screen and press **Send to the VJ**.
    The phone says **With the VJ**. In Resolume, a new **UPLOADS** column appears at the end, and an orange clip with your name sits on the layer you mapped. It is not playing.
@@ -76,11 +91,13 @@ Resolume computer.
 5. **Your selection stays.** Select a clip in Resolume, then send a file.
    Your selected clip is still selected after it loads.
 6. **Transparency.** Send a PNG or video with a see-through background.
-   Your Drop page shows HAP Alpha or PNG, and you can see layers below it through the empty parts.
+   The Uploads tab shows HAP Alpha or PNG, and you can see layers below it through the empty parts.
 7. **Big file and dropped Wi-Fi.** Send a large file (1 GB or more). Halfway, turn the phone's Wi-Fi off, wait 10 seconds, turn it back on.
    The upload carries on from where it stopped.
-8. **The guard.** In the Imminence controller, tap the **UPLOADS** column header.
+8. **The guard.** In Launch, tap the teal **UPLOADS** column header.
    It asks before firing. Press cancel.
+9. **The PIN.** On a second phone, open the app address without typing the PIN.
+   It shows the PIN screen and no clips. The client link still works on that phone.
 
 ## Good to know
 
@@ -89,7 +106,8 @@ Resolume computer.
 - Converting uses spare CPU at low priority, one file at a time.
 - Files Drop can't use (PDFs, documents, playlists) are refused with a plain message on the client's phone.
 - If Resolume is closed when a clip is ready, Drop waits and loads it when Resolume is back.
-- Options for start-drop.cmd: `--port 8090`, `--resolume 127.0.0.1:8080`, `--pin 123456`, `--data "D:\Drop"`.
+- Options for start-imminence.cmd: `--port 8090`, `--resolume 127.0.0.1:8080`, `--pin 123456` (changing the PIN logs every phone out), `--data "D:\Drop"`.
+- The old way still works for show control only: copy the `imminence` folder into Resolume's webserver folder and open `http://<pc-ip>:8080/imminence/`. That copy has no uploads; its Uploads tab points you to the full app.
 
 ## For development
 
@@ -97,5 +115,6 @@ Resolume computer.
 cd dev
 npm run test:drop      # needs ffmpeg and ffprobe on PATH
 npm run mock           # mock Resolume on 8080
-npm run drop -- --resolume 127.0.0.1:8080
+npm run drop -- --resolume 127.0.0.1:8080   # then open http://localhost:8090/vj
+node build-demo.mjs   # every screen running on sample data, in dev/demo/out
 ```

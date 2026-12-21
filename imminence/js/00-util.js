@@ -93,6 +93,9 @@
     followSelection: true,   // inspector follows Resolume's selection
     previewFps: 4,
     beatLed: true,
+    boothDim: false,         // lowers the whole screen's brightness for dark rooms
+    mascot: true,            // Imp, the Imminence mascot, in calm and happy moments
+    liveGlow: true,          // live clips breathe gold on the beat
   };
   const settings = Object.assign({}, DEFAULTS, store.get('settings', {}));
   const settingsBus = new Emitter();
@@ -302,5 +305,77 @@
     return el;
   }
 
-  Object.assign(IMM, { lockup, h, clear, Emitter, Scope, store, haptic, toast, sheet, menu, confirmDialog, promptDialog, press, humanize, fmtNum, fmtTime, debounce, rafThrottle, clamp, toFileUrl });
+  // ---------------------------------------------------------------- Imp, the Imminence mascot
+  // A small gold LED pixel with square eyes and two little horns. It only shows
+  // up in calm or happy moments (empty states, the PIN screen, an upload landing,
+  // a saved show), never in errors, warnings or on the clip grid.
+  // moods: sleep | wake | happy | proud
+  const IMP_SVG = '<svg class="imp-svg" viewBox="0 0 64 64" aria-hidden="true">' +
+    '<ellipse class="imp-shadow" cx="32" cy="60" rx="16" ry="2.6" fill="rgba(0,0,0,.45)" stroke="none"/>' +
+    '<g class="imp-body">' +
+    '<path d="M17 15 L21.5 4 L27 13.5 Z M37 13.5 L42.5 4 L47 15 Z" fill="#C99B2E" stroke="none"/>' +
+    '<rect x="18" y="49" width="8" height="7" rx="2.5" fill="#A8801F" stroke="none"/><rect x="38" y="49" width="8" height="7" rx="2.5" fill="#A8801F" stroke="none"/>' +
+    '<rect x="9" y="12" width="46" height="41" rx="13" fill="url(#imp-gold)" stroke="none"/>' +
+    '<path d="M20.5 12.5v40M32 12.5v40M43.5 12.5v40M9.5 22.5h45M9.5 32.5h45M9.5 42.5h45" stroke="rgba(26,18,6,.13)" stroke-width="1"/>' +
+    '<rect x="11" y="14" width="42" height="9" rx="4.5" fill="rgba(255,250,225,.32)" stroke="none"/>' +
+    '<circle cx="16.5" cy="40" r="3" fill="rgba(214,108,64,.38)" stroke="none"/><circle cx="47.5" cy="40" r="3" fill="rgba(214,108,64,.38)" stroke="none"/>' +
+    '<g class="imp-eyes-open" fill="#1A1206" stroke="none"><rect class="imp-eye" x="20" y="26" width="7" height="9" rx="1.6"/><rect class="imp-eye" x="37" y="26" width="7" height="9" rx="1.6"/>' +
+    '<rect x="21.4" y="27.2" width="2.2" height="2.6" rx=".6" fill="#FFF6D8"/><rect x="38.4" y="27.2" width="2.2" height="2.6" rx=".6" fill="#FFF6D8"/></g>' +
+    '<path class="imp-eyes-happy" d="M19 33 q4.5 -6.5 9 0 M36 33 q4.5 -6.5 9 0" stroke="#1A1206" stroke-width="3" fill="none"/>' +
+    '<path class="imp-eyes-sleep" d="M19.5 31.5 h8 M36.5 31.5 h8" stroke="#1A1206" stroke-width="3" fill="none"/>' +
+    '<path class="imp-mouth" d="M28.5 41 q3.5 3 7 0" stroke="#1A1206" stroke-width="2.4" fill="none"/>' +
+    '</g>' +
+    '<path class="imp-z" d="M50 6 h6 l-6 7 h6" stroke="#E3C25F" stroke-width="2" fill="none"/>' +
+    '<path class="imp-spark" d="M56 18 l1.6 4 4 1.6 -4 1.6 -1.6 4 -1.6 -4 -4 -1.6 4 -1.6 Z M6 10 l1 2.5 2.5 1 -2.5 1 -1 2.5 -1 -2.5 -2.5 -1 2.5 -1 Z" fill="#F7E8A8" stroke="none"/>' +
+    '<defs><linearGradient id="imp-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7E8A8"/><stop offset=".45" stop-color="#E3C25F"/><stop offset="1" stop-color="#B8891F"/></linearGradient></defs>' +
+    '</svg>';
+  /** Imp in a mood. Returns null when the mascot is switched off. */
+  function imp(mood = 'wake', size = 72, opts = {}) {
+    if (!settings.mascot && !opts.always) return null;
+    const el = document.createElement('div');
+    el.className = 'imp ' + mood;
+    el.style.setProperty('--imp', size + 'px');
+    el.innerHTML = IMP_SVG;
+    return el;
+  }
+
+  // ---------------------------------------------------------------- tonight: a small tally of the show
+  // Clips fired, uploads delivered and when the app first went live. It starts
+  // over after 8 hours without use, so each show gets its own count.
+  const tonightBus = new Emitter();
+  const tonight = {
+    data() {
+      let t = store.get('tonight', null);
+      if (!t || Date.now() - (t.last || 0) > 8 * 3600e3) t = { fired: 0, delivered: 0, since: 0, last: Date.now() };
+      return t;
+    },
+    bump(key, n = 1) {
+      const t = tonight.data();
+      t[key] = (t[key] || 0) + n;
+      t.last = Date.now();
+      store.set('tonight', t);
+      tonightBus.emit('change', t);
+    },
+    live() {
+      const t = tonight.data();
+      if (!t.since) t.since = Date.now();
+      t.last = Date.now();
+      store.set('tonight', t);
+    },
+    on: (fn) => tonightBus.on('change', fn),
+  };
+
+  /** A short, self-dismissing moment of celebration (an upload landed, the show saved). */
+  function celebrate(text, mood = 'happy') {
+    const root = document.getElementById('toasts');
+    if (!root) return;
+    const face = imp(mood, 34);
+    const t = h('div.toast.ok.cheer', face, h('span', text));
+    root.appendChild(t);
+    requestAnimationFrame(() => t.classList.add('in'));
+    haptic(12);
+    setTimeout(() => { t.classList.remove('in'); setTimeout(() => t.remove(), 300); }, 2600);
+  }
+
+  Object.assign(IMM, { imp, tonight, celebrate, lockup, h, clear, Emitter, Scope, store, haptic, toast, sheet, menu, confirmDialog, promptDialog, press, humanize, fmtNum, fmtTime, debounce, rafThrottle, clamp, toFileUrl });
 })();

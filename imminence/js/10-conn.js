@@ -261,13 +261,14 @@
   const params = new ParamStore();
 
   conn.on('param', (msg) => params.ingest(msg, true));
-  conn.on('state', (s) => { if (s === 'open') params.resubscribeAll(); });
+  conn.on('state', (s) => { if (s === 'open') { params.resubscribeAll(); if (IMM.tonight) IMM.tonight.live(); } });
 
   /** Path triggers, e.g. trigger('/composition/clips/by-id/123/connect', true). */
   function trigger(path, value) {
     const msg = { action: 'trigger', parameter: path };
     if (value !== undefined) msg.value = value;
     if (!conn.send(msg)) { IMM.toast('Not connected to Resolume', 'error', 1500); return false; }
+    if (value !== false && /\/(clips|columns)\/by-id\/\d+\/connect$/.test(path) && IMM.tonight) IMM.tonight.bump('fired');
     return true;
   }
 

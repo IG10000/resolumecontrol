@@ -1,19 +1,24 @@
-/* Imminence Drop: same gold-on-black identity as the controller. */
+/* Imminence Drop: the client page, in the same "Stagelight" design as the VJ app
+   (warm near-black, gold, teal for uploads, tactile buttons, short ease-out motion). */
 :root {
   --gold-1: #F7E8A8; --gold-2: #E3C25F; --gold: #C99B2E; --gold-4: #A8801F;
   --gold-metal: linear-gradient(180deg, #F7E8A8 0%, #E3C25F 32%, #C99B2E 55%, #A8801F 78%, #DDB955 100%);
   --gold-soft: rgba(201, 155, 46, .14); --gold-edge: rgba(227, 194, 95, .55); --on-gold: #1A1206;
-  --bg: #0B0A08; --sunken: #070605; --surface-1: #14120F; --surface-2: #1B1814; --surface-3: #25211B;
-  --line: #2A251D; --line-2: #3A3326;
-  --text: #F2EADB; --text-2: #A69A84; --text-3: #6E6453;
-  --danger: #E0564B; --danger-soft: rgba(224, 86, 75, .13); --ok: #7DBE7A; --warn: #E0A84B;
+  --gold-deep: #7A5A14;
+  --bg: #0C0B09; --sunken: #080706; --surface-1: #141210; --surface-2: #1B1915; --surface-3: #25221C;
+  --line: #29251E; --line-2: #3A3428;
+  --text: #EFE6D6; --text-2: #A89C86; --text-3: #70665A;
+  --danger: #E5594D; --danger-soft: rgba(229, 89, 77, .13); --ok: #82C08A; --warn: #E0A84B;
+  --up: #5EC2B7; --up-soft: rgba(94, 194, 183, .13);
+  --ease: cubic-bezier(.23, 1, .32, 1);
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --safe-b: env(safe-area-inset-bottom, 0px);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
 input, select, button, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; touch-action: manipulation; }
+button { cursor: pointer; touch-action: manipulation; transition: transform 120ms var(--ease), box-shadow 120ms ease, background-color 120ms ease; }
+button:active { transform: scale(.97); }
 [hidden] { display: none !important; }
 a { color: var(--gold-2); }
 
@@ -25,14 +30,14 @@ a { color: var(--gold-2); }
 
 main { max-width: 760px; margin: 0 auto; padding: 16px 16px calc(40px + var(--safe-b)); }
 main.wide { max-width: 1200px; }
-h1 { font-size: 22px; margin: 8px 0 4px; }
-h2 { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold-2); margin: 28px 0 10px; }
+h1 { font-size: 26px; line-height: 1.12; letter-spacing: -.01em; margin: 8px 0 6px; }
+h2 { font-size: 17px; color: var(--text); margin: 28px 0 10px; }
 p.lead { color: var(--text-2); margin: 0 0 16px; }
 .muted { color: var(--text-2); }
 .small { font-size: 13px; }
 .tiny { font-size: 12px; color: var(--text-3); }
 
-.card { background: var(--surface-1); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+.card { background: var(--surface-1); border: 1px solid var(--line); border-radius: 18px; padding: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
 .card + .card { margin-top: 12px; }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .grow { flex: 1 1 auto; min-width: 0; }
@@ -40,14 +45,15 @@ p.lead { color: var(--text-2); margin: 0 0 16px; }
 
 label.field { display: block; font-size: 13px; color: var(--text-2); }
 label.field > span { display: block; margin-bottom: 6px; }
-.input, select.input { width: 100%; height: 48px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--sunken); color: var(--text); font-size: 17px; }
+.input, select.input { width: 100%; height: 50px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--sunken); color: var(--text); font-size: 17px; }
 .input:focus, select.input:focus { outline: 2px solid var(--gold-2); outline-offset: 1px; }
 .input.code { text-transform: uppercase; letter-spacing: .25em; font-weight: 700; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--text); font-weight: 600; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--text); font-weight: 600; }
 .btn:hover { border-color: var(--gold-edge); }
 .btn:disabled { opacity: .45; cursor: default; }
-.btn.gold { background: var(--gold-metal); color: var(--on-gold); border-color: transparent; box-shadow: 0 6px 24px rgba(201, 155, 46, .25); }
+.btn.gold { background: var(--gold-metal); color: var(--on-gold); border-color: transparent; font-weight: 750; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 3px 0 var(--gold-deep), 0 8px 24px rgba(201, 155, 46, .2); margin-bottom: 3px; }
+.btn.gold:active { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 1px 0 var(--gold-deep); }
 .btn.big { min-height: 56px; font-size: 17px; width: 100%; }
 .btn.danger { color: var(--danger); border-color: rgba(224, 86, 75, .4); background: var(--danger-soft); }
 .btn.small { min-height: 34px; padding: 0 12px; font-size: 13px; border-radius: 8px; }
@@ -109,3 +115,13 @@ table.list td { border-top: 1px solid var(--line); padding: 10px 8px; vertical-a
 @media (max-width: 600px) { .screen-row { grid-template-columns: 1fr; } table.list .hide-sm { display: none; } }
 .switch { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); cursor: pointer; }
 .switch input { width: 20px; height: 20px; accent-color: var(--gold); }
+
+/* Imp, the Imminence mascot, says hello on the join screen */
+.imp { width: 76px; height: 76px; margin: 8px 0 6px; }
+.imp-svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.imp .imp-eyes-happy, .imp .imp-eyes-sleep, .imp .imp-z, .imp .imp-spark { display: none; }
+.imp-body { transform-origin: 32px 56px; animation: imp-bob 2.8s ease-in-out infinite; }
+.imp .imp-eye { transform-box: fill-box; transform-origin: center; animation: imp-blink 4.2s infinite; }
+@keyframes imp-bob { 50% { transform: translateY(-2px); } }
+@keyframes imp-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@media (prefers-reduced-motion: reduce) { .imp * { animation: none !important; } button:active { transform: none; } }

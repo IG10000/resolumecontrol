@@ -17,7 +17,8 @@ clips that start in Resolume light up on the phone, faders move by themselves, B
 | **Mix** | Composition master, opacity, volume and speed. Crossfader with A/B buttons, curve and behaviour. Full tempo panel. A channel strip for every layer and group: master, opacity, volume, crossfader group A/B, bypass, solo, clear. |
 | **Inspect** | Everything about the selected clip, layer, group or the composition. Clip transport (scrub position, direction, play mode, speed, BPM sync). Trigger style, target, beat snap. Video (opacity, size, blend, RGBA channels, generator settings). Audio. **Effect chains**: every parameter of every effect, bypass, move up/down, rename, remove. Dashboard dials. Transitions. Autopilot. Media info. It follows whatever you select in Resolume. |
 | **Library** | Every effect and source/generator installed in your Resolume, with presets, search and ★ favourites. Tap to add an effect to a clip, layer, group or composition, or to load a source into a clip. **Files**: load any media file by path, with a recent-files list. |
-| **More** | Live **output preview** (on Resolume versions that support snapshots). Undo / redo, save, save as, open, new composition. Add layers, columns, decks and groups. Deck manager. App settings. Connection info. |
+| **Uploads** | Client uploads (needs the helper): the link and event code for clients, every upload with its progress, which screen and layer it went to, Retry / Load again / Send to, the screen map and upload settings. |
+| **More** | **Tonight** tally, live **output preview** (on Resolume versions that support snapshots). Undo / redo, save, save as, open, new composition. Add layers, columns, decks and groups. Deck manager. App settings. Connection info. |
 
 Every parameter also has hidden extras:
 
@@ -29,14 +30,30 @@ The header always shows the BPM with a beat light and a big **TAP** button.
 
 ---
 
-## Client uploads (Imminence Drop)
+## One app for the show and client uploads
 
-`drop/` is a separate helper that runs on the Resolume computer. Clients send
-content from their phones; it's converted (DXV, HAP Alpha, PNG, WAV), previewed
-on your real screen and slice layout, and loaded, not playing, into an
-**UPLOADS** column on the layer for the screen they picked. Setup and test steps
-are in [drop/README.md](drop/README.md). The controller asks before firing a
-column named UPLOADS, and More → Client uploads opens Drop.
+Run `drop/start-imminence.cmd` on the Resolume computer and open
+`http://<pc-ip>:8090/vj` on your phone: the same controller plus an **Uploads**
+tab, behind one PIN. Clients send content from their phones at
+`http://<pc-ip>:8090/`; it's converted (DXV, HAP Alpha, PNG, WAV), previewed on
+your real screen and slice layout, and loaded, not playing, into an **UPLOADS**
+column on the layer for the screen they picked. Setup and test steps are in
+[drop/README.md](drop/README.md).
+
+The setup below (copying the folder into Resolume's own webserver) still works
+for show control on its own.
+
+## Design: Stagelight
+
+The look follows one set of rules, written at the top of `imminence/css/app.css`:
+instant feedback on every tap, gold only for what's live, red only for danger,
+teal for client uploads, a warm dark palette for dark rooms (plus **Booth dim**),
+short ease-out motion, and **Imp**, the Imminence mascot, only in calm or happy
+moments. More holds a **Tonight** tally (time live, clips fired, uploads in) and
+a separate **Danger** area.
+
+To see every screen without Resolume: `node dev/build-demo.mjs`, then open
+`dev/demo/out/index.html`.
 
 ## Setup (Resolume 7.23)
 

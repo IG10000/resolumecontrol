@@ -18,6 +18,20 @@
     const c = model.comp;
     const locked = settings.get('perfLock');
 
+    // ---- tonight: a small tally of the show
+    {
+      const s = ui.section('Tonight', 'more.tonight');
+      const t = IMM.tonight.data();
+      const mins = t.since ? Math.max(0, Math.round((Date.now() - t.since) / 60000)) : 0;
+      const live = mins >= 60 ? `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m` : `${mins}m`;
+      s.body.appendChild(h('div.tonight',
+        h('div.tn', h('div.tn-val', live), h('div.tn-label', 'Live')),
+        h('div.tn', h('div.tn-val.gold', String(t.fired || 0)), h('div.tn-label', 'Clips fired')),
+        h('div.tn', h('div.tn-val.teal', String(t.delivered || 0)), h('div.tn-label', 'Uploads in'))));
+      s.body.appendChild(h('p.hint', 'Starts over after 8 hours without use, so each show gets its own count.'));
+      wrap.appendChild(s.card);
+    }
+
     // ---- output preview
     {
       const s = ui.section('Output preview', 'more.preview');
@@ -54,11 +68,22 @@
       s.body.appendChild(h('div.btn-grid',
         h('button.btn', { type: 'button', onclick: () => run(ops.undo(), (r) => `Undone ${r || ''}`) }, '↶ Undo'),
         h('button.btn', { type: 'button', onclick: () => run(ops.redo(), (r) => `Redone ${r || ''}`) }, '↷ Redo'),
-        h('button.btn.primary', { type: 'button', onclick: () => run(ops.save(), () => 'Composition saved') }, 'Save'),
+        h('button.btn.primary', { type: 'button', onclick: () => ops.save().then(() => IMM.celebrate('Show saved', 'proud')).catch((e) => toast(e.message || String(e), 'error', 3500)) }, 'Save'),
         !locked && h('button.btn', { type: 'button', onclick: saveAs }, 'Save as…'),
-        h('button.btn', { type: 'button', onclick: () => { ops.disconnectAll(); haptic(20); toast('All clips disconnected', 'ok'); } }, 'Disconnect all'),
-        !locked && h('button.btn', { type: 'button', onclick: openComp }, 'Open…'),
-        !locked && h('button.btn.danger', { type: 'button', onclick: newComp }, 'New (blank)')));
+        !locked && h('button.btn', { type: 'button', onclick: openComp }, 'Open…')));
+      wrap.appendChild(s.card);
+    }
+
+    // ---- danger: everything that stops the show or throws work away lives here, apart
+    {
+      const s = ui.section('Danger', 'more.danger', { open: false });
+      s.card.classList.add('danger-zone');
+      s.body.append(
+        h('p.hint', 'These stop what\'s on screen or throw work away. Each one asks first.'),
+        h('div.btn-grid',
+          h('button.btn.danger', { type: 'button', onclick: disconnectAll }, 'Disconnect all'),
+          !locked && h('button.btn.danger', { type: 'button', onclick: newComp }, 'New (blank)')),
+        locked ? h('p.dim.small', 'Performance lock is on, so New is hidden.') : null);
       wrap.appendChild(s.card);
     }
 
@@ -129,6 +154,9 @@
         onoff('Inspector follows selection', 'followSelection', 'Selecting in Resolume (or here) switches the Inspect tab.'),
         onoff('Vibrate on press', 'haptics', 'Android only — iPhones don\'t allow it in browsers.'),
         onoff('BPM beat light', 'beatLed'),
+        onoff('Live glow on the beat', 'liveGlow', 'Live clips breathe gold once per beat.'),
+        onoff('Booth dim', 'boothDim', 'Lowers the whole screen\'s brightness for very dark rooms.'),
+        onoff('Imp', 'mascot', 'The little gold mascot in calm and happy moments. Never shows during errors.'),
         onoff('Confirm destructive actions', 'confirmDanger'),
         onoff('Performance lock', 'perfLock', 'Hides every delete/clear/load action so nothing can be wrecked mid-show. Also toggled by holding the lock in Launch.'),
       );
@@ -172,6 +200,11 @@
   async function openComp() {
     const p = await promptDialog('Open composition', '', { placeholder: 'C:\\Users\\VJ\\Documents\\Resolume Arena\\Compositions\\show.avc', hint: 'Unsaved changes in the current composition are lost.' });
     if (p) run(ops.openComposition(IMM.toFileUrl(p)), 'Opening composition…');
+  }
+  async function disconnectAll() {
+    const ok = await confirmDialog('Disconnect every clip?', 'Everything on screen stops. Output goes black until you fire something.', 'Disconnect all');
+    if (!ok) return;
+    ops.disconnectAll(); haptic(20); toast('All clips disconnected', 'ok');
   }
   async function newComp() {
     const ok = await confirmDialog('Start a blank composition?', 'Throws away any unsaved changes in Resolume. Output goes black.', 'Yes, new composition');
