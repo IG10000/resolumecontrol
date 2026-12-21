@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0A08">
+  <title>Imminence Drop</title>
+  <link rel="icon" type="image/png" href="/assets/icon-192.png">
+  <link rel="apple-touch-icon" href="/assets/icon-180.png">
+  <link rel="stylesheet" href="/assets/drop.css">
+</head>
+<body>
+  <header class="top">
+    <img class="mark" src="/assets/wordmark.svg" alt="Imminence">
+    <span class="tag">Drop</span>
+    <div class="who" id="who"></div>
+  </header>
+
+  <main id="join" hidden>
+    <div class="imp wake" aria-hidden="true"><svg class="imp-svg" viewBox="0 0 64 64" aria-hidden="true"><ellipse class="imp-shadow" cx="32" cy="60" rx="16" ry="2.6" fill="rgba(0,0,0,.45)" stroke="none"/><g class="imp-body"><path d="M17 15 L21.5 4 L27 13.5 Z M37 13.5 L42.5 4 L47 15 Z" fill="#C99B2E" stroke="none"/><rect x="18" y="49" width="8" height="7" rx="2.5" fill="#A8801F" stroke="none"/><rect x="38" y="49" width="8" height="7" rx="2.5" fill="#A8801F" stroke="none"/><rect x="9" y="12" width="46" height="41" rx="13" fill="url(#imp-gold-c)" stroke="none"/><path d="M20.5 12.5v40M32 12.5v40M43.5 12.5v40M9.5 22.5h45M9.5 32.5h45M9.5 42.5h45" stroke="rgba(26,18,6,.13)" stroke-width="1"/><rect x="11" y="14" width="42" height="9" rx="4.5" fill="rgba(255,250,225,.32)" stroke="none"/><circle cx="16.5" cy="40" r="3" fill="rgba(214,108,64,.38)" stroke="none"/><circle cx="47.5" cy="40" r="3" fill="rgba(214,108,64,.38)" stroke="none"/><g class="imp-eyes-open" fill="#1A1206" stroke="none"><rect class="imp-eye" x="20" y="26" width="7" height="9" rx="1.6"/><rect class="imp-eye" x="37" y="26" width="7" height="9" rx="1.6"/><rect x="21.4" y="27.2" width="2.2" height="2.6" rx=".6" fill="#FFF6D8"/><rect x="38.4" y="27.2" width="2.2" height="2.6" rx=".6" fill="#FFF6D8"/></g><path class="imp-eyes-happy" d="M19 33 q4.5 -6.5 9 0 M36 33 q4.5 -6.5 9 0" stroke="#1A1206" stroke-width="3" fill="none"/><path class="imp-eyes-sleep" d="M19.5 31.5 h8 M36.5 31.5 h8" stroke="#1A1206" stroke-width="3" fill="none"/><path class="imp-mouth" d="M28.5 41 q3.5 3 7 0" stroke="#1A1206" stroke-width="2.4" fill="none"/></g><path class="imp-z" d="M50 6 h6 l-6 7 h6" stroke="#E3C25F" stroke-width="2" fill="none"/><path class="imp-spark" d="M56 18 l1.6 4 4 1.6 -4 1.6 -1.6 4 -1.6 -4 -4 -1.6 4 -1.6 Z M6 10 l1 2.5 2.5 1 -2.5 1 -1 2.5 -1 -2.5 -2.5 -1 2.5 -1 Z" fill="#F7E8A8" stroke="none"/><defs><linearGradient id="imp-gold-c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7E8A8"/><stop offset=".45" stop-color="#E3C25F"/><stop offset="1" stop-color="#B8891F"/></linearGradient></defs></svg></div>
+    <h1>Send your content to the screens</h1>
+    <p class="lead">Ask the VJ for tonight's code, then add your videos and pictures.</p>
+    <form class="card stack" id="joinForm" autocomplete="off">
+      <label class="field"><span>Your name or company</span><input class="input" id="joinName" maxlength="40" required></label>
+      <label class="field"><span>Event code</span><input class="input code" id="joinCode" maxlength="12" required autocapitalize="characters"></label>
+      <div class="err" id="joinErr" role="alert" style="color:var(--danger)"></div>
+      <button class="btn gold big" type="submit">Continue</button>
+    </form>
+  </main>
+
+  <main id="app" hidden>
+    <label class="drop-zone" id="pick">
+      <strong>Add videos or pictures</strong>
+      <span class="small muted">Any size. Keep this page open while it uploads.</span>
+      <input type="file" id="files" multiple hidden>
+    </label>
+    <p class="tiny" style="margin-top:10px">Big files take a while on Wi-Fi. If the page closes, pick the same file again and it carries on where it stopped.</p>
+    <div id="noScreens" class="notice warn" hidden>The VJ hasn't opened any screens yet. You can upload now and send it when they do.</div>
+    <h2 id="listTitle" hidden>Your files</h2>
+    <div id="list"></div>
+  </main>
+
+  <template id="itemTpl">
+    <div class="card item">
+      <div class="row">
+        <div class="grow">
+          <div class="name"></div>
+          <div class="meta"></div>
+        </div>
+        <span class="status"></span>
+      </div>
+      <div class="bar" style="margin-top:10px" hidden><i></i></div>
+      <div class="err" hidden></div>
+      <div class="stage" hidden>
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <div class="seg view">
+            <button type="button" data-view="screen" aria-pressed="true">On the screen</button>
+            <button type="button" data-view="stage" aria-pressed="false">Whole stage</button>
+          </div>
+          <button class="btn small ghost play" type="button" hidden>Pause</button>
+        </div>
+        <div class="pv"><canvas></canvas><span class="badge"></span></div>
+        <div class="small muted approx" style="margin-top:6px" hidden>This screen has angled or warped panels, so the preview is close but not exact.</div>
+        <div style="margin-top:14px" class="pick-screen">
+          <div class="small muted" style="margin-bottom:6px">Which screen?</div>
+          <div class="chips screens"></div>
+        </div>
+        <div style="margin-top:14px" class="row">
+          <div class="seg fit">
+            <button type="button" data-fit="fit" aria-pressed="true">Fit</button>
+            <button type="button" data-fit="fill" aria-pressed="false">Fill</button>
+            <button type="button" data-fit="stretch" aria-pressed="false">Stretch</button>
+          </div>
+          <span class="small muted fit-help"></span>
+        </div>
+      </div>
+      <div class="audio-note small muted" style="margin-top:10px" hidden>Sound only. It goes to the VJ as an audio clip.</div>
+      <div class="slot" hidden></div>
+      <div class="row actions" style="margin-top:14px">
+        <button class="btn gold send grow" type="button" hidden>Send to the VJ</button>
+        <button class="btn small danger remove" type="button" hidden>Remove</button>
+      </div>
+    </div>
+  </template>
+
+  <script src="/assets/preview.js"></script>
+  <script src="/assets/drop.js"></script>
+</body>
+</html>
