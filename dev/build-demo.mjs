@@ -133,6 +133,7 @@ const after = [
   ['Inspect', 'after/app/index.html?tab=inspect#inspect'],
   ['Library', 'after/app/index.html?tab=library#library'],
   ['Uploads', 'after/app/index.html?tab=uploads#uploads'],
+  ['Uploads: none yet', 'after/app/index.html?tab=uploads&empty=1#uploads'],
   ['More', 'after/app/index.html?tab=more#more'],
   ['PIN screen', 'after/app/index.html?login=1#launch'],
   ['Client: join', 'after/client/index.html?client=join'],
@@ -171,7 +172,7 @@ figcaption{text-align:center;margin-top:8px;font-weight:600}a{color:var(--gold)}
 <p>Each frame below is the real app running on sample data (a pretend Resolume and pretend client uploads), so you can scroll and tap inside it. Tap a name to open that screen full size.</p>
 <p class="note">Sample data only: nothing here talks to your Resolume. On the PIN screen the demo PIN is 424242.</p></header>
 <main>
-<h2>After: one app</h2><p>Show control and client uploads in one app, at one address, behind one PIN.</p>
+<h2>After: one app, redesigned</h2><p>Show control and client uploads in one app, at one address, behind one PIN, in the new Stagelight design: gold only for live, teal for uploads, red only for danger, and Imp the mascot in the calm and happy moments. Live clips breathe on the beat.</p>
 <div class="row">${frames(after)}</div>
 <h2>After: on a laptop</h2>
 <div class="laptop" id="lap"><iframe src="after/app/index.html?tab=launch#launch" title="Laptop view"></iframe></div>
