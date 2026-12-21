@@ -92,14 +92,20 @@
       wrap.appendChild(d.card);
     }
 
-    // ---- client uploads (Drop helper on the Resolume computer)
+    // ---- client uploads
     {
       const s = ui.section('Client uploads', 'more.drop', { open: false });
-      const url = `http://${location.hostname}:8090/admin`;
-      s.body.append(
-        h('p.hint', 'Clients send content with Imminence Drop. It lands, not playing, in the UPLOADS columns. Fire those clips one at a time, never the UPLOADS column header.'),
-        h('div.btn-row', h('a.btn.primary', { href: url, target: '_blank', rel: 'noopener' }, 'Open Drop')),
-        h('p.dim', 'Drop has to be running on the Resolume computer.'));
+      if (IMM.uploads && IMM.uploads.viaHelper) {
+        s.body.append(
+          h('p.hint', 'Clients\' files land, not playing, in the UPLOADS columns. Everything about them is in the Uploads tab.'),
+          h('div.btn-row', h('button.btn.primary', { type: 'button', onclick: () => IMM.app.show('uploads') }, 'Open Uploads')));
+      } else {
+        const url = `http://${location.hostname}:8090/vj/`;
+        s.body.append(
+          h('p.hint', 'This copy was opened from Resolume\'s own webserver. For client uploads, start Imminence on the Resolume computer and open the full app:'),
+          h('div.btn-row', h('a.btn.primary', { href: url }, 'Open the full app')),
+          h('p.dim', url));
+      }
       wrap.appendChild(s.card);
     }
 

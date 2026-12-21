@@ -263,8 +263,12 @@ async function flow(tmp) {
 
     // 8. Pages load
     const page = await (await fetch(D + '/')).text();
-    const adm = await (await fetch(D + '/admin')).text();
-    check(/Send your content/.test(page) && /Your Drop page/.test(adm), 'client page and your page are served');
+    check(/Send your content/.test(page), 'client page is served at /');
+    const old = await fetch(D + '/admin', { redirect: 'manual' });
+    check(old.status === 302 && old.headers.get('location') === '/vj/#uploads', 'old /admin address goes to the Uploads tab of your app');
+
+    // 9. One app: your controller is served by the helper and talks to Resolume through it
+    await oneApp();
     check((await fetch(D + '/assets/../server.mjs')).status === 404 && (await fetch(D + '/assets/%2e%2e/server.mjs')).status !== 200, 'files outside the page folder can\'t be fetched');
 
     await browserChecks(st2, media);
@@ -272,6 +276,113 @@ async function flow(tmp) {
     for (const p of procs) p.kill();
     await sleep(500);
   }
+}
+
+async function oneApp() {
+  console.log('\n=== one app: controller + uploads from the helper ===');
+  const app = await fetch(D + '/vj/');
+  const html = await app.text();
+  check(app.status === 200 && /data-tab="uploads"/.test(html) && /75-uploads\.js/.test(html), 'your app is served at /vj/ with an Uploads tab');
+  check((await fetch(D + '/vj/js/10-conn.js')).status === 200 && (await fetch(D + '/vj/css/app.css')).status === 200, 'its scripts and styles load');
+  check((await fetch(D + '/vj/../server.mjs')).status !== 200 && (await fetch(D + '/vj/%2e%2e/drop/server.mjs')).status !== 200, 'nothing outside the app folder can be fetched through /vj/');
+  check((await fetch(D + '/vj', { redirect: 'manual' })).headers.get('location') === '/vj/', '/vj goes to /vj/');
+
+  // Locked until the PIN
+  let r = await json(D + '/vj/session');
+  check(r.status === 200 && r.body.helper === true && r.body.operator === false, 'session check says: helper here, not logged in');
+  check((await fetch(D + '/api/v1/product')).status === 401, 'Resolume can\'t be reached through the helper without the PIN');
+  check((await json(D + '/vj/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: '111111' }) })).status === 403, 'a wrong PIN is refused');
+  r = await fetch(D + '/vj/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: PIN }) });
+  const setCookie = r.headers.get('set-cookie') || '';
+  check(r.status === 200 && /imm_op=[\w-]{20,}/.test(setCookie) && /HttpOnly/.test(setCookie) && /SameSite=Strict/.test(setCookie), 'the right PIN logs in with a private cookie');
+  const cookie = setCookie.split(';')[0];
+  const C = { Cookie: cookie };
+  check((await json(D + '/vj/session', { headers: C })).body.operator === true, 'session check sees the login');
+
+  // REST pass-through
+  r = await json(D + '/api/v1/product', { headers: C });
+  check(r.status === 200 && r.body.name === 'Arena' && r.body.major === 7, 'REST goes through to Resolume (product)');
+  r = await json(D + '/api/v1/composition', { headers: C });
+  check(r.status === 200 && Array.isArray(r.body.layers) && r.body.layers.length >= 3, 'REST goes through to Resolume (composition)');
+  const thumb = await fetch(D + '/api/v1/composition/thumbnail/dummy', { headers: C });
+  check(thumb.status === 200 && thumb.headers.get('content-type') === 'image/png' && (await thumb.arrayBuffer()).byteLength > 100, 'thumbnails come through as pictures');
+  const op = r.body.master;
+  const put = await fetch(D + `/api/v1/parameter/by-id/${op.id}`, { method: 'PUT', headers: { ...C, 'Content-Type': 'application/json' }, body: JSON.stringify({ value: 0.25 }) });
+  check(put.status === 204 && (await json(M + `/api/v1/parameter/by-id/${op.id}`)).body.value === 0.25, 'a change sent through the helper reaches Resolume');
+  check((await fetch(D + '/api/v1/product', { headers: { ...C, Origin: 'http://evil.example' } })).status === 403, 'another website can\'t use your login to drive Resolume');
+  check((await json(D + '/admin/api/status', { headers: C })).status === 200, 'the same login opens the uploads data (no second PIN)');
+
+  // WebSocket pass-through
+  const ws = await wsOpen(DROP_PORT, '/api/v1', cookie);
+  check(ws.status === 101, 'WebSocket goes through to Resolume after login');
+  if (ws.status === 101) {
+    const first = await ws.next();
+    check(first && Array.isArray(first.layers), 'live composition arrives over the WebSocket');
+    ws.send({ action: 'set', parameter: `/parameter/by-id/${op.id}`, value: 0.6 });
+    const reply = await ws.next((m) => m.type === 'parameter_set');
+    check(reply && reply.value === 0.6 && (await json(M + `/api/v1/parameter/by-id/${op.id}`)).body.value === 0.6, 'a fader move over the WebSocket reaches Resolume');
+    ws.close();
+  }
+  check((await wsOpen(DROP_PORT, '/api/v1', '')).status === 401, 'WebSocket is refused without the login');
+  check((await wsOpen(DROP_PORT, '/api/v1', cookie, 'http://evil.example')).status === 403, 'WebSocket from another website is refused');
+
+  // Log out
+  await fetch(D + '/vj/logout', { method: 'POST', headers: C });
+  check((await fetch(D + '/api/v1/product', { headers: C })).status === 401, 'after logging out, the old cookie stops working');
+}
+
+/** Minimal WebSocket client over a raw socket, so the test needs no packages. */
+function wsOpen(port, pathName, cookie, origin) {
+  const net = require('node:net');
+  const crypto = require('node:crypto');
+  return new Promise((resolve) => {
+    const sock = net.connect(port, '127.0.0.1');
+    const key = crypto.randomBytes(16).toString('base64');
+    let buf = Buffer.alloc(0), opened = false;
+    const queue = [], waiters = [];
+    sock.on('connect', () => sock.write(`GET ${pathName} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n${cookie ? 'Cookie: ' + cookie + '\r\n' : ''}${origin ? 'Origin: ' + origin + '\r\n' : ''}\r\n`));
+    const deliver = () => {
+      for (let i = 0; i < waiters.length; i++) {
+        const w = waiters[i];
+        const idx = queue.findIndex(w.match);
+        if (idx >= 0) { const [m] = queue.splice(idx, 1); waiters.splice(i--, 1); clearTimeout(w.t); w.resolve(m); }
+      }
+    };
+    sock.on('data', (d) => {
+      buf = Buffer.concat([buf, d]);
+      if (!opened) {
+        const end = buf.indexOf('\r\n\r\n');
+        if (end < 0) return;
+        const status = Number(buf.slice(0, end).toString().split(' ')[1]);
+        buf = buf.slice(end + 4);
+        opened = true;
+        if (status !== 101) { sock.destroy(); resolve({ status }); return; }
+        resolve({
+          status,
+          send(obj) {
+            const p = Buffer.from(JSON.stringify(obj)); const mask = crypto.randomBytes(4);
+            const head = p.length < 126 ? Buffer.from([0x81, 0x80 | p.length]) : Buffer.from([0x81, 0x80 | 126, p.length >> 8, p.length & 255]);
+            const body = Buffer.from(p); for (let i = 0; i < body.length; i++) body[i] ^= mask[i & 3];
+            sock.write(Buffer.concat([head, mask, body]));
+          },
+          next(match = () => true, ms = 3000) { return new Promise((res) => { const w = { match, resolve: res, t: setTimeout(() => { waiters.splice(waiters.indexOf(w), 1); res(null); }, ms) }; waiters.push(w); deliver(); }); },
+          close() { sock.destroy(); },
+        });
+      }
+      while (buf.length >= 2) {
+        let len = buf[1] & 127, off = 2;
+        if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); off = 4; }
+        else if (len === 127) { if (buf.length < 10) return; len = Number(buf.readBigUInt64BE(2)); off = 10; }
+        if (buf.length < off + len) return;
+        const op = buf[0] & 15, payload = buf.slice(off, off + len);
+        buf = buf.slice(off + len);
+        if (op === 1) { try { queue.push(JSON.parse(payload.toString())); } catch { /* skip */ } }
+      }
+      deliver();
+    });
+    sock.on('error', () => { if (!opened) resolve({ status: 0 }); });
+    sock.on('close', () => { if (!opened) resolve({ status: 0 }); });
+  });
 }
 
 async function browserChecks(st, media) {
@@ -307,12 +418,14 @@ async function browserChecks(st, media) {
   await card.locator('.send').click();
   check(await until(async () => /With the VJ/.test(await card.locator('.status').textContent()), 120000), 'phone shows "With the VJ" once it is in Resolume');
   const ap = await ctx.newPage();
-  await ap.goto(D + '/admin');
-  await ap.fill('#pin', PIN);
-  await ap.click('#loginForm button');
-  await ap.waitForSelector('#admin:not([hidden])');
-  check(await until(async () => (await ap.textContent('#code')) === st.event.code, 5000), 'your page shows the event code');
-  check(await until(async () => (await ap.locator('#items tr').count()) >= 5, 5000), 'your page lists the uploads');
+  await ap.goto(D + '/vj/#uploads');
+  await ap.fill('#vj-pin', PIN);
+  await ap.click('.login-card button[type=submit]');
+  await ap.waitForSelector('.login-screen', { state: 'detached' });
+  check(await until(async () => (await ap.textContent('.big-code')) === st.event.code, 8000), 'your app\'s Uploads tab shows the event code');
+  check(await until(async () => (await ap.locator('.up-item').count()) >= 5, 8000), 'your app lists the uploads');
+  await ap.click('#tabbar [data-tab="launch"]');
+  check(await until(async () => (await ap.locator('#view-launch .clip').count()) > 0, 8000), 'the same app shows the Resolume clip grid through the helper');
   check(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join('; ') : ''));
   await browser.close();
 }

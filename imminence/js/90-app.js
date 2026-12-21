@@ -9,6 +9,7 @@
     mix: { el: document.getElementById('view-mix'), show: () => IMM.mix.show() },
     inspect: { el: document.getElementById('view-inspect'), show: () => IMM.inspect.show() },
     library: { el: document.getElementById('view-library'), show: () => IMM.library.show() },
+    uploads: { el: document.getElementById('view-uploads'), show: () => IMM.uploads.show(), hide: () => IMM.uploads.hide() },
     more: { el: document.getElementById('view-more'), show: () => IMM.more.show(), hide: () => IMM.more.hide() },
   };
   const tabbar = document.getElementById('tabbar');
@@ -24,6 +25,7 @@
       for (const b of tabbar.querySelectorAll('[data-tab]')) b.classList.toggle('active', b.dataset.tab === name);
       if (views[name].show) views[name].show();
       IMM.store.set('tab', name);
+      if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
     },
     inspect(t, go) {
       IMM.inspect.open(t);
@@ -133,12 +135,15 @@
   // Keyboard shortcuts for laptops/tablets with keyboards.
   document.addEventListener('keydown', (e) => {
     if (e.target.closest('input,textarea,select')) return;
-    const keys = { 1: 'launch', 2: 'mix', 3: 'inspect', 4: 'library', 5: 'more' };
+    const keys = { 1: 'launch', 2: 'mix', 3: 'inspect', 4: 'library', 5: 'uploads', 6: 'more' };
     if (keys[e.key]) { app.show(keys[e.key]); return; }
     if (e.key === 't' || e.key === 'T') { tapBtn.dispatchEvent(new PointerEvent('pointerdown', { button: 0 })); setTimeout(tapUp, 50); }
   });
 
   renderConn();
   conn.open();
-  app.show(IMM.store.get('tab', 'launch'));
+  // A link to #uploads (or any tab) opens that tab.
+  const fromHash = () => location.hash.slice(1);
+  window.addEventListener('hashchange', () => { if (views[fromHash()] && fromHash() !== app.current) app.show(fromHash()); });
+  app.show(views[fromHash()] ? fromHash() : IMM.store.get('tab', 'launch'));
 })();

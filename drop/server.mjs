@@ -1,15 +1,22 @@
 #!/usr/bin/env node
-// Imminence Drop: clients upload any content from their phone, it's converted
-// for Resolume, they preview it on your real screen layout, and it lands
+// Imminence: one app for the VJ, plus the client upload page.
+//
+// Your app (/vj/) is the Resolume controller with an Uploads tab. This server
+// passes its Resolume calls (REST and WebSocket) through to Resolume, so the
+// show and the client uploads run from one address and one login.
+//
+// Clients upload any content from their phone (/), it's converted for
+// Resolume, they preview it on your real screen layout, and it lands
 // (unplayed) in an UPLOADS column on the layer that feeds the screen they chose.
 //
 //   node server.mjs [--port 8090] [--data "<folder>"] [--resolume 127.0.0.1:8080]
 //
 // Runs on the Resolume computer. Needs Node.js 20+ and FFmpeg (8 or newer for DXV).
+// Your app:     http://<this-pc-ip>:8090/vj   (PIN shown when it starts)
 // Client page:  http://<this-pc-ip>:8090/
-// Your page:    http://<this-pc-ip>:8090/admin   (PIN shown when it starts)
 
 import http from 'node:http';
+import net from 'node:net';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -37,7 +44,10 @@ const { config, items, sessions, dirs } = store;
 if (arg('--resolume')) { config.resolume = arg('--resolume'); store.saveConfig(); }
 if (arg('--ffmpeg')) { config.ffmpeg = arg('--ffmpeg'); store.saveConfig(); }
 if (arg('--ffprobe')) { config.ffprobe = arg('--ffprobe'); store.saveConfig(); }
-if (arg('--pin')) { config.adminPin = String(arg('--pin')); store.saveConfig(); }
+if (!config.operatorSessions || typeof config.operatorSessions !== 'object') config.operatorSessions = {};
+if (arg('--pin') && String(arg('--pin')) !== config.adminPin) { config.adminPin = String(arg('--pin')); config.operatorSessions = {}; store.saveConfig(); }
+// The VJ app (the Resolume controller). Defaults to the imminence folder next to drop/.
+const APP = path.resolve(arg('--app', process.env.IMM_APP || path.join(here, '..', 'imminence')));
 
 const resolume = createResolume(() => config.resolume);
 let caps = await detectFfmpeg(config.ffmpeg, config.ffprobe);
@@ -259,6 +269,96 @@ function limited(ip) {
 const noteFail = (ip) => { const l = fails.get(ip) || []; l.push(Date.now()); fails.set(ip, l); };
 const safeEqual = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
+// ------------------------------------------------------------------ the VJ's login (one PIN for the whole app)
+// After the PIN, the browser keeps an HttpOnly cookie for 30 days. It covers the
+// Uploads tab and the pass-through to Resolume, which clients can never reach.
+const OP_COOKIE = 'imm_op';
+const OP_MAX_AGE = 30 * 24 * 3600;
+function readCookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+function isOperator(req) {
+  const t = readCookies(req)[OP_COOKIE];
+  if (!t || !Object.prototype.hasOwnProperty.call(config.operatorSessions, t)) return false;
+  if (Date.now() - config.operatorSessions[t] > OP_MAX_AGE * 1000) { delete config.operatorSessions[t]; store.saveConfig(); return false; }
+  return true;
+}
+function startOperator(res) {
+  const t = crypto.randomBytes(24).toString('base64url');
+  config.operatorSessions[t] = Date.now();
+  // Keep the newest 20 devices.
+  const keys = Object.keys(config.operatorSessions).sort((a, b) => config.operatorSessions[b] - config.operatorSessions[a]);
+  for (const k of keys.slice(20)) delete config.operatorSessions[k];
+  store.saveConfig();
+  res.setHeader('Set-Cookie', `${OP_COOKIE}=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${OP_MAX_AGE}`);
+}
+function endOperator(req, res) {
+  const t = readCookies(req)[OP_COOKIE];
+  if (t && config.operatorSessions[t]) { delete config.operatorSessions[t]; store.saveConfig(); }
+  res.setHeader('Set-Cookie', `${OP_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
+}
+/** A browser on another site can't drive Resolume through us: its Origin must be this server. */
+function sameOrigin(req) {
+  const o = req.headers.origin;
+  if (!o) return true;
+  try { return new URL(o).host === req.headers.host; } catch { return false; }
+}
+
+// ------------------------------------------------------------------ pass-through to Resolume (REST + WebSocket)
+function resolumeTarget() {
+  const m = String(config.resolume || '127.0.0.1:8080').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').match(/^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/);
+  return { host: m ? m[1].replace(/^\[|\]$/g, '') : '127.0.0.1', port: m && m[2] ? Number(m[2]) : 8080 };
+}
+const HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer', 'host', 'cookie', 'origin', 'referer', 'x-drop-pin']);
+function proxyRest(req, res) {
+  const { host, port } = resolumeTarget();
+  const headers = {};
+  for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k)) headers[k] = v;
+  headers.host = `${host}:${port}`;
+  const up = http.request({ host, port, method: req.method, path: req.url, headers, timeout: 15000 }, (ur) => {
+    const out = {};
+    for (const [k, v] of Object.entries(ur.headers)) if (!HOP.has(k) && k !== 'set-cookie') out[k] = v;
+    res.writeHead(ur.statusCode || 502, out);
+    ur.pipe(res);
+  });
+  up.on('timeout', () => up.destroy(new Error('timeout')));
+  up.on('error', () => { if (!res.headersSent) fail(res, 502, `Resolume is not answering at ${host}:${port}. In Arena: Preferences > Webserver > turn it on.`); else res.destroy(); });
+  req.pipe(up);
+}
+function proxyUpgrade(req, socket, head) {
+  const refuse = (code, text) => { try { socket.end(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); } catch { socket.destroy(); } };
+  const p = new URL(req.url, 'http://drop').pathname;
+  if (!p.startsWith('/api/v1')) return refuse(404, 'Not Found');
+  if (!sameOrigin(req)) return refuse(403, 'Forbidden');
+  if (!isOperator(req)) return refuse(401, 'Unauthorized');
+  const { host, port } = resolumeTarget();
+  const up = net.connect(port, host);
+  up.setNoDelay(true);
+  socket.setNoDelay(true);
+  up.on('connect', () => {
+    let lines = `${req.method} ${req.url} HTTP/1.1\r\nHost: ${host}:${port}\r\n`;
+    for (let i = 0; i < req.rawHeaders.length; i += 2) {
+      const k = req.rawHeaders[i];
+      if (/^(host|cookie|origin|referer)$/i.test(k)) continue;
+      lines += `${k}: ${req.rawHeaders[i + 1]}\r\n`;
+    }
+    up.write(lines + '\r\n');
+    if (head && head.length) up.write(head);
+    up.pipe(socket);
+    socket.pipe(up);
+  });
+  const close = () => { up.destroy(); socket.destroy(); };
+  up.on('error', close);
+  socket.on('error', close);
+  up.on('close', close);
+  socket.on('close', close);
+}
+
 function clientSession(req, url) {
   const token = req.headers['x-drop-token'] || (url && url.searchParams.get('token'));
   if (!token) return null;
@@ -267,6 +367,7 @@ function clientSession(req, url) {
   return s;
 }
 function isAdmin(req, url) {
+  if (isOperator(req)) return true;
   const ip = req.socket.remoteAddress;
   const pin = req.headers['x-drop-pin'] || (url && url.searchParams.get('pin'));
   if (!pin) return false;
@@ -399,6 +500,36 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
   try {
+    // ---- your app: the Resolume pass-through (login needed)
+    if (p === '/api/v1' || p.startsWith('/api/v1/')) {
+      if (!sameOrigin(req)) return fail(res, 403, 'Not allowed from another site.');
+      if (!isOperator(req)) return fail(res, 401, 'Open your app and enter the PIN first.');
+      return proxyRest(req, res);
+    }
+    // ---- your app: login and session
+    if (p === '/vj/session') {
+      return json(res, 200, { helper: true, operator: isOperator(req), event: isOperator(req) ? config.event.name : undefined, resolume: isOperator(req) ? config.resolume : undefined });
+    }
+    if (p === '/vj/login' && req.method === 'POST') {
+      const ip = req.socket.remoteAddress;
+      if (!sameOrigin(req)) return fail(res, 403, 'Not allowed from another site.');
+      if (limited(ip)) return fail(res, 429, 'Too many tries. Wait a minute and try again.');
+      const b = await body(req);
+      if (!safeEqual(String(b.pin || '').trim(), config.adminPin)) { noteFail(ip); return fail(res, 403, 'Wrong PIN. It\'s shown in the window on the Resolume computer.'); }
+      startOperator(res);
+      log('VJ app logged in from', ip);
+      return json(res, 200, { ok: true, event: config.event.name });
+    }
+    if (p === '/vj/logout' && req.method === 'POST') { endOperator(req, res); return json(res, 200, { ok: true }); }
+    if (p === '/vj' || p === '/admin' || p === '/admin/') { res.writeHead(302, { Location: p === '/vj' ? '/vj/' : '/vj/#uploads' }); return res.end(); }
+    if (p.startsWith('/vj/')) {
+      let rel = p.slice('/vj/'.length) || 'index.html';
+      if (rel.endsWith('/')) rel += 'index.html';
+      const file = path.join(APP, path.normalize(rel).replace(/^([\\/]|\.\.[\\/])+/, ''));
+      if (!file.startsWith(APP + path.sep)) { res.writeHead(403); return res.end(); }
+      return sendFile(req, res, file);
+    }
+
     if (await tus(req, res, p)) return;
 
     // ---- client API
@@ -548,7 +679,6 @@ const server = http.createServer(async (req, res) => {
 
     // ---- pages and assets
     if (p === '/' || p === '/index.html') return sendFile(req, res, path.join(PUBLIC, 'index.html'));
-    if (p === '/admin' || p === '/admin/') return sendFile(req, res, path.join(PUBLIC, 'admin.html'));
     if (p.startsWith('/assets/')) {
       const file = path.join(PUBLIC, path.normalize(p).replace(/^[\\/]+/, ''));
       if (!file.startsWith(path.join(PUBLIC, 'assets'))) { res.writeHead(403); return res.end(); }
@@ -572,17 +702,19 @@ function openStream(req, res, s) {
   req.on('close', () => streams.delete(entry));
 }
 
+server.on('upgrade', proxyUpgrade);
 server.requestTimeout = 0; // big uploads take as long as they take
 server.headersTimeout = 60000;
 server.listen(PORT, '0.0.0.0', () => {
   const ips = lanAddresses();
   const lines = [
     '',
-    '  IMMINENCE DROP is running',
+    '  IMMINENCE is running',
     '',
+    `  Your app:       ${ips.map((ip) => `http://${ip}:${PORT}/vj`).join('  or  ') || `http://localhost:${PORT}/vj`}`,
+    `  Your PIN:       ${config.adminPin}`,
     `  Clients open:   ${ips.map((ip) => `http://${ip}:${PORT}/`).join('  or  ') || `http://localhost:${PORT}/`}`,
     `  Event code:     ${config.event.code}`,
-    `  Your page:      http://localhost:${PORT}/admin   PIN ${config.adminPin}`,
     `  Resolume:       ${config.resolume}`,
     `  FFmpeg:         ${caps.ok ? caps.version + (caps.dxv ? ' (DXV ready)' : ' (no DXV encoder: videos will be HAP)') : caps.error}`,
     `  Data folder:    ${DATA}`,
