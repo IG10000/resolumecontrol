@@ -315,7 +315,8 @@
       h('div.cue-sub', 'Meaning search (optional)'),
       els.meaningState = h('p.hint.small'),
       f('Meaning engine address', 'meaningUrl', { placeholder: 'https://meaning.<you>.workers.dev', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false' }),
-      f('Meaning engine key for Resolume', 'meaningKey', { type: 'password', autocomplete: 'off', placeholder: 'Paste it once; it stays on the Resolume computer' }),
+      h('div.small.dim', 'Pairing code (send it to Claude once; it isn\'t a password)'),
+      h('div.url-row', els.pairCode = h('div.url-box.pair-code'), h('button.btn.sm', { type: 'button', onclick: () => copyText(els.pairCode.textContent, 'Pairing code copied') }, 'Copy')),
       h('label.check', h('input', { type: 'checkbox', name: 'meaningUploads' }), h('span', 'Search uploads by meaning too (sends each upload\'s file name and labels to your meaning engine)')),
       h('label.check', h('input', { type: 'checkbox', name: 'meaningCaptions' }), h('span', 'Describe what each upload shows (sends one small still of each client file to your meaning engine)')),
       h('div.btn-row', h('button.btn.primary', { type: 'submit' }, 'Save settings'), els.setSaved = h('span.dim.small')));
@@ -372,8 +373,7 @@
       form.elements.yUp.checked = !!st.yUp;
       const m = st.meaning || {};
       form.elements.meaningUrl.value = m.url || '';
-      form.elements.meaningKey.value = '';
-      form.elements.meaningKey.placeholder = m.hasKey ? 'Key saved. Paste a new one to change it' : 'Paste it once; it stays on the Resolume computer';
+      if (els.pairCode) els.pairCode.textContent = m.pairingCode || '';
       form.elements.meaningUploads.checked = !!m.uploads;
       form.elements.meaningCaptions.checked = !!m.captions;
     }
@@ -381,7 +381,7 @@
       const m = st.meaning;
       els.meaningState.textContent = m.mode === 'engine'
         ? `On: your meaning engine. ${m.docs} clips and uploads indexed.${m.usage && m.usage.neurons !== undefined ? ` Used today: ${m.usage.neurons} of ${m.usage.cap || 8000}.` : ''}${m.captions === false ? ' Your engine has no picture reader yet, so uploads get colour, movement and name labels only.' : ''}`
-        : m.engine ? (m.note || 'Your meaning engine isn\'t answering, so search uses the local index for now.')
+        : m.engine ? (m.paired === false ? 'Not paired yet. Copy the pairing code below and send it to Claude. Search uses the local index until then.' : (m.note || 'Your meaning engine isn\'t answering, so search uses the local index for now.'))
           : 'Off: search uses words and close spellings, made on the Resolume computer. Add your meaning engine to search by meaning.';
     }
   }
@@ -542,7 +542,7 @@
       event: { name: f.elements.eventName.value, hours: f.elements.hours.value ? Number(f.elements.hours.value) : undefined },
       maxUploadGB: Number(f.elements.maxUploadGB.value), resolume: f.elements.resolume.value.trim(), ffmpeg: f.elements.ffmpeg.value, ffprobe: f.elements.ffprobe.value,
       mediaDir: f.elements.mediaDir.value, yUp: f.elements.yUp.checked,
-      meaning: { url: f.elements.meaningUrl.value.trim(), key: f.elements.meaningKey.value.trim(), uploads: f.elements.meaningUploads.checked, captions: f.elements.meaningCaptions.checked },
+      meaning: { url: f.elements.meaningUrl.value.trim(), uploads: f.elements.meaningUploads.checked, captions: f.elements.meaningCaptions.checked },
     };
     try {
       S.status = await api('/settings', { method: 'PUT', json });

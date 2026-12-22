@@ -95,7 +95,7 @@ const has = (bin) => { try { execFileSync(bin, ['-version'], { stdio: 'ignore' }
     const send = (code, j) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); };
     if (capped && req.url !== '/usage') return send(429, { error: 'Daily cap reached' });
     if (req.url === '/upsert') { seen.upsert++; for (const it of body.items) seen.ids.add(it.id); return send(200, { ok: true }); }
-    if (req.url === '/query') { seen.query++; return send(200, { matches: [{ id: 'clip-c', score: 0.81, meta: {} }, { id: 'clip-unknown', score: 0.7 }] }); }
+    if (req.url === '/query') { seen.query++; seen.minScore = body.minScore; return send(200, { matches: [{ id: 'clip-c', score: 0.81, meta: {} }, { id: 'clip-unknown', score: 0.7 }] }); }
     if (req.url === '/delete') { for (const id of body.ids) seen.ids.delete(id); return send(200, { ok: true }); }
     if (req.url === '/usage') return send(200, { neurons: 120, cap: 8000 });
     send(404, { error: 'no' });
@@ -116,6 +116,7 @@ const has = (bin) => { try { execFileSync(bin, ['-version'], { stdio: 'ignore' }
   check(!seen.ids.has('upload-2'), 'local-only uploads never reach the engine');
   q = await me.query('stage drawings for eko', 5, { prefix: 'clip-' });
   check(q.mode === 'engine' && q.matches.length === 1 && q.matches[0].id === 'clip-c', 'engine answer is used, unknown ids dropped', q);
+  check(seen.minScore === 0.72, 'asks only for good matches (minScore 0.72, from the engine\'s live test)');
   const u = await me.usage();
   check(u && u.neurons === 120, 'reads today\'s usage', u);
   await me.remove(['clip-b']);
@@ -128,6 +129,16 @@ const has = (bin) => { try { execFileSync(bin, ['-version'], { stdio: 'ignore' }
   await me.query('gold', 3);
   check(seen.query === qBefore, 'no more engine calls while capped');
   fake.close();
+
+  console.log('\n=== meaning search: not paired yet (401) ===');
+  const f401 = http.createServer((req, res) => { req.resume(); req.on('end', () => { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end('{"error":"unauthorized"}'); }); });
+  await new Promise((r) => f401.listen(0, '127.0.0.1', r));
+  cfg.url = `http://127.0.0.1:${f401.address().port}`;
+  me = createMeaning({ dataDir: tmp, getConfig: () => cfg });
+  q = await me.query('gold particles', 3);
+  check(q.mode === 'local' && q.matches[0] && q.matches[0].id === 'clip-a', 'unpaired key: local answer', q);
+  check(me.status().paired === false && /pairing code/.test(me.status().note), 'status says it is not paired and how to fix it', me.status());
+  f401.close();
 
   console.log('\n=== meaning search: engine unreachable ===');
   cfg.url = 'http://127.0.0.1:9'; // nothing listens there

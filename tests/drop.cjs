@@ -280,12 +280,15 @@ async function flow(tmp) {
     check(mq.matches[0] && mq.matches[0].id === 'upload-' + promo.id, 'upload search finds the promo video by its labels');
     const badUrl = await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ meaning: { url: 'http://meaning.example.workers.dev' } }) });
     check(badUrl.status === 400, 'the meaning engine address must be https');
-    let ss = (await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ meaning: { url: 'https://meaning.example.invalid', key: 'k-123', uploads: false } }) })).body;
-    check(ss.meaning.url === 'https://meaning.example.invalid' && ss.meaning.hasKey && !JSON.stringify(ss).includes('k-123'), 'the key is saved on the helper and never sent back');
+    let ss = (await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ meaning: { url: 'https://meaning.example.invalid', uploads: false } }) })).body;
+    check(ss.meaning.url === 'https://meaning.example.invalid' && ss.meaning.hasKey && /^[0-9a-f]{64}$/.test(ss.meaning.pairingCode), 'the helper made its own key and shows only its pairing code (SHA-256)');
+    const cfgFile = JSON.parse(fs.readFileSync(path.join(tmp, 'drop-data', 'drop-config.json'), 'utf8'));
+    check(require('node:crypto').createHash('sha256').update(cfgFile.meaning.key).digest('hex') === ss.meaning.pairingCode && !JSON.stringify(ss).includes(cfgFile.meaning.key), 'the key stays in the settings file and is never sent to the phone');
     mq = (await json(D + '/admin/api/meaning/query', { method: 'POST', headers: adminJson, body: JSON.stringify({ text: 'gold particles' }) })).body;
     check(mq.mode === 'local' && mq.matches[0] && mq.matches[0].id === 'clip-abc1', 'engine unreachable: search still answers from the local index');
-    ss = (await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ meaning: { url: '', clearKey: true } }) })).body;
-    check(!ss.meaning.hasKey && !ss.meaning.engine, 'the engine can be switched off again');
+    const oldCode = ss.meaning.pairingCode;
+    ss = (await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ meaning: { url: '', newKey: true } }) })).body;
+    check(!ss.meaning.engine && ss.meaning.pairingCode !== oldCode, 'a new key gives a new pairing code, and the engine can be switched off');
 
     // 8. Pages load
     const page = await (await fetch(D + '/')).text();

@@ -51,7 +51,8 @@ plain http, so use the **mic on your phone's keyboard** to dictate into the box.
 clear cues fire straight away and anything unsure waits for Go.
 
 **Search by meaning** (optional): through the Imminence helper, clips are also searched by meaning using your own
-Cloudflare meaning engine, so a description that shares no word with a clip's name can still find it. Without it,
+Cloudflare meaning engine, so a description that shares no word with a clip's name can still find it. The helper
+makes its own key; you pair it once by sending Claude the pairing code from Upload settings. Without it,
 or when it's offline or out of free allowance for the day, search uses a local index on the Resolume computer
 (words and close spellings). See [drop/README.md](drop/README.md#labels-and-meaning-search).
 

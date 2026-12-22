@@ -117,14 +117,19 @@ ultra wide, transparent), and the words in its file name. This needs no internet
 Uploads tab has a search box that uses them, and the Cue bar shows them on clips that came from uploads.
 
 Search by meaning is optional. It uses your own Cloudflare **meaning** Worker (free plan, with a daily cap).
-In Uploads > Upload settings > Meaning search, paste its address (starting with https://) and the key made
-for Resolume, then save. The key stays in this computer's settings file and is never shown again.
+The helper makes its own key the first time it starts and keeps it in this computer's settings file; the key
+never leaves this computer. To switch it on, once:
+
+1. In Uploads > Upload settings > Meaning search, paste your meaning engine's address (it starts with https://) and press **Save settings**.
+2. Press **Copy** next to **Pairing code** and send that code to Claude. It isn't a password: it lets the engine recognise this computer's key.
+
+Until Claude has registered the code, search uses the local index and Settings says "Not paired yet".
 
 - With it, the Cue bar also finds clips by meaning: only each clip's name, file name and labels are sent.
 - **Search uploads by meaning too** (off until you tick it): also sends each upload's file name and labels.
 - **Describe what each upload shows** (off until you tick it): sends one small still of each client file so
-  the engine can add words like "a dancer on stage". This works only if your engine has a picture reader;
-  if it doesn't, Settings says so and uploads keep their colour, movement and name labels.
+  the engine can add words like "a dancer on stage". Your engine has no picture reader yet, so for now this
+  does nothing: Settings says so, and uploads keep their colour, movement and name labels.
 - If the engine is offline, slow or used up for the day, search quietly uses the local index instead, and
   show control never waits for it.
 

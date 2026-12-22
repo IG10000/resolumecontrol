@@ -740,3 +740,4 @@ button.cue-tag:active { transform: scale(.96); }
 .cell.cue-flash { animation: cue-flash .45s ease-out 4; }
 @keyframes cue-flash { 50% { box-shadow: 0 0 0 3px var(--gold-2), 0 0 18px var(--live-glow); } }
 @media (prefers-reduced-motion: reduce) { .cue-mic.on, .cell.cue-flash { animation: none; } .cell.cue-flash { box-shadow: 0 0 0 3px var(--gold-2); } }
+.pair-code { font-size: 11px; letter-spacing: .02em; }

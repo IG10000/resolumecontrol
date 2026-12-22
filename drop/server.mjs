@@ -55,6 +55,13 @@ const resolume = createResolume(() => config.resolume);
 // Meaning search: his own Cloudflare "meaning" Worker when set up, else a local index.
 // The key stays in this computer's settings file, never in the app or the repo.
 if (!config.meaning || typeof config.meaning !== 'object') config.meaning = { url: '', key: '', uploads: false, captions: false };
+// This computer makes its own key for the meaning engine and keeps it here.
+// Only its SHA-256 (the pairing code) ever leaves, to be registered with the engine.
+function ensureMeaningKey() {
+  if (!config.meaning.key) { config.meaning.key = crypto.randomBytes(32).toString('hex'); store.saveConfig(); }
+}
+ensureMeaningKey();
+const pairingCode = () => crypto.createHash('sha256').update(config.meaning.key).digest('hex');
 const meaning = createMeaning({ dataDir: DATA, getConfig: () => config.meaning, log });
 setInterval(() => { meaning.catchUp().catch(() => {}); }, 5 * 60e3).unref();
 let caps = await detectFfmpeg(config.ffmpeg, config.ffprobe);
@@ -533,7 +540,7 @@ function adminStatus() {
     screenFile: config.screenFile,
     candidates: screenFileCandidates(),
     queue: { converting: convertQueue.size, preparing: prepQueue.size },
-    meaning: { url: config.meaning.url || '', hasKey: !!config.meaning.key, uploads: !!config.meaning.uploads, captions: !!config.meaning.captions, ...meaning.status() },
+    meaning: { url: config.meaning.url || '', hasKey: !!config.meaning.key, pairingCode: pairingCode(), uploads: !!config.meaning.uploads, captions: !!config.meaning.captions, ...meaning.status() },
   };
 }
 
@@ -659,8 +666,8 @@ const server = http.createServer(async (req, res) => {
             if (u && !/^https:\/\/[\w.-]+(:\d+)?(\/[\w./-]*)?$/.test(u)) return fail(res, 400, 'The meaning engine address must start with https://');
             config.meaning.url = u;
           }
-          if (typeof m.key === 'string' && m.key.trim()) config.meaning.key = m.key.trim().slice(0, 300);
-          if (m.clearKey === true) config.meaning.key = '';
+          // A new key means a new pairing code; the old one stops working once it's revoked.
+          if (m.newKey === true) { config.meaning.key = ''; ensureMeaningKey(); }
           const wasUploads = !!config.meaning.uploads;
           if (typeof m.uploads === 'boolean') config.meaning.uploads = m.uploads;
           if (typeof m.captions === 'boolean') config.meaning.captions = m.captions;
