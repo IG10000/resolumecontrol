@@ -169,6 +169,7 @@
   // ------------------------------------------------------------ tab badge
   const BUSY = new Set(['uploading', 'uploaded', 'checking', 'queued', 'converting', 'loading']);
   function itemsChanged() {
+    if (IMM.cueMeaningSync) IMM.cueMeaningSync();
     let busy = 0, failed = 0;
     for (const it of S.items.values()) { if (BUSY.has(it.status)) busy++; if (it.status === 'failed') failed++; }
     if (tabBtn) {
@@ -238,10 +239,39 @@
 
   function uploadsCard() {
     const s = ui.section('Uploads', 'up.list');
+    els.find = h('input.input.search.up-find', { type: 'search', placeholder: 'Find an upload: gold, logo, portrait…', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Find an upload' });
+    els.find.value = S.query || '';
+    els.find.addEventListener('input', IMM.debounce(() => { S.query = els.find.value.trim(); findUploads(); }, 160));
     s.body.append(
       h('div.notice.warn', h('b', 'Never fire the UPLOADS column header. '), 'Fire uploaded clips one at a time. Empty cells in that column can stop what\'s playing on those layers.'),
+      els.find,
       els.items = h('div.up-list'));
     return s.card;
+  }
+
+  // ------------------------------------------------------------ finding uploads by their labels
+  // Words first (on the phone, no internet needed), then the helper's meaning search.
+  S.query = '';
+  S.found = null; // null = show all, else Map id -> how it matched
+  let findSeq = 0;
+  async function findUploads() {
+    const q = S.query;
+    const mySeq = ++findSeq;
+    if (!q) { S.found = null; renderItems(); return; }
+    const docs = [...S.items.values()].map((it) => ({ key: it.id, name: it.name, file: '', labels: [...(it.labels || []), it.client || '', it.caption || ''], layerName: it.slot ? it.slot.layerName : '' }));
+    const hits = IMM.cueParse ? IMM.cueParse.search(q, docs, 50) : [];
+    S.found = new Map(hits.map((x) => [x.doc.key, 'words']));
+    renderItems();
+    try {
+      const r = await fetch('/admin/api/meaning/query', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: q, topK: 12, scope: 'uploads' }) });
+      const j = await r.json();
+      if (mySeq !== findSeq || !r.ok) return;
+      for (const m of j.matches || []) {
+        const id = String(m.id).replace(/^upload-/, '');
+        if (S.items.has(id) && !S.found.has(id)) S.found.set(id, j.mode === 'engine' ? 'meaning' : 'close');
+      }
+      renderItems();
+    } catch { /* words only */ }
   }
 
   function screensCard() {
@@ -282,6 +312,12 @@
       f('FFprobe program', 'ffprobe', { placeholder: 'ffprobe' }),
       f('Folder for converted clips', 'mediaDir'),
       h('label.check', h('input', { type: 'checkbox', name: 'yUp' }), h('span', 'Flip up and down when placing clips (only if test 3 put a clip in the wrong place vertically)')),
+      h('div.cue-sub', 'Meaning search (optional)'),
+      els.meaningState = h('p.hint.small'),
+      f('Meaning engine address', 'meaningUrl', { placeholder: 'https://meaning.<you>.workers.dev', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false' }),
+      f('Meaning engine key for Resolume', 'meaningKey', { type: 'password', autocomplete: 'off', placeholder: 'Paste it once; it stays on the Resolume computer' }),
+      h('label.check', h('input', { type: 'checkbox', name: 'meaningUploads' }), h('span', 'Search uploads by meaning too (sends each upload\'s file name and labels to your meaning engine)')),
+      h('label.check', h('input', { type: 'checkbox', name: 'meaningCaptions' }), h('span', 'Describe what each upload shows (sends one small still of each client file to your meaning engine)')),
       h('div.btn-row', h('button.btn.primary', { type: 'submit' }, 'Save settings'), els.setSaved = h('span.dim.small')));
     form.addEventListener('input', () => { form.dataset.touched = '1'; els.setSaved.textContent = 'Not saved'; });
     form.addEventListener('submit', saveSettings);
@@ -334,6 +370,19 @@
       form.elements.ffprobe.value = f.ffprobe || '';
       form.elements.mediaDir.value = st.mediaDir || '';
       form.elements.yUp.checked = !!st.yUp;
+      const m = st.meaning || {};
+      form.elements.meaningUrl.value = m.url || '';
+      form.elements.meaningKey.value = '';
+      form.elements.meaningKey.placeholder = m.hasKey ? 'Key saved. Paste a new one to change it' : 'Paste it once; it stays on the Resolume computer';
+      form.elements.meaningUploads.checked = !!m.uploads;
+      form.elements.meaningCaptions.checked = !!m.captions;
+    }
+    if (els.meaningState && st.meaning) {
+      const m = st.meaning;
+      els.meaningState.textContent = m.mode === 'engine'
+        ? `On: your meaning engine. ${m.docs} clips and uploads indexed.${m.usage && m.usage.neurons !== undefined ? ` Used today: ${m.usage.neurons} of ${m.usage.cap || 8000}.` : ''}${m.captions === false ? ' Your engine has no picture reader yet, so uploads get colour, movement and name labels only.' : ''}`
+        : m.engine ? (m.note || 'Your meaning engine isn\'t answering, so search uses the local index for now.')
+          : 'Off: search uses words and close spellings, made on the Resolume computer. Add your meaning engine to search by meaning.';
     }
   }
   bus.on('status', () => { if (S.visible) renderStatus(); });
@@ -350,7 +399,12 @@
     const box = els.items;
     if (!box || !box.isConnected) return;
     clear(box);
-    const list = [...S.items.values()].sort((a, b) => b.createdAt - a.createdAt);
+    let list = [...S.items.values()].sort((a, b) => b.createdAt - a.createdAt);
+    if (S.found) {
+      const order = [...S.found.keys()];
+      list = order.map((id) => S.items.get(id)).filter(Boolean);
+      if (!list.length) { box.appendChild(h('p.dim.center-note', `No upload matches "${S.query}".`)); return; }
+    }
     if (!list.length) {
       box.appendChild(h('div.empty-state', IMM.imp('sleep', 76), h('p', 'No uploads yet'), h('p.dim', 'Clients\' files show up here as they send them. Share the link and code above.')));
       return;
@@ -387,6 +441,8 @@
           h('div.up-name', it.name),
           h('div.up-meta', `${it.client} · ${meta}`),
           h('div.up-status', pill, where ? h('span.up-where', where) : null),
+          it.caption ? h('div.up-caption', it.caption) : null,
+          (it.labels || []).length ? h('div.cue-tags.up-tags', it.labels.slice(0, 10).map((t) => h('button.cue-tag', { type: 'button', title: 'Find uploads like this', onclick: () => { S.query = t; els.find.value = t; findUploads(); } }, t)), S.found && S.found.get(it.id) === 'meaning' ? h('span.cue-tag.how', 'close in meaning') : null) : null,
           it.error ? h('div.up-err', it.error) : null,
           (it.warnings || []).length ? h('div.up-warn', it.warnings.join(' ')) : null,
           actions)));
@@ -486,6 +542,7 @@
       event: { name: f.elements.eventName.value, hours: f.elements.hours.value ? Number(f.elements.hours.value) : undefined },
       maxUploadGB: Number(f.elements.maxUploadGB.value), resolume: f.elements.resolume.value.trim(), ffmpeg: f.elements.ffmpeg.value, ffprobe: f.elements.ffprobe.value,
       mediaDir: f.elements.mediaDir.value, yUp: f.elements.yUp.checked,
+      meaning: { url: f.elements.meaningUrl.value.trim(), key: f.elements.meaningKey.value.trim(), uploads: f.elements.meaningUploads.checked, captions: f.elements.meaningCaptions.checked },
     };
     try {
       S.status = await api('/settings', { method: 'PUT', json });
@@ -508,6 +565,13 @@
     show() { S.visible = true; render(); if (S.mode === 'ready') refresh().catch(() => {}); },
     hide() { S.visible = false; },
     get mode() { return S.mode; },
+    /** Labels of the upload that became this clip (clips are named "client · file"). */
+    labelsForClip(name) {
+      if (!name || !S.items.size) return null;
+      for (const it of S.items.values()) if (it.clipName === name && it.labels) return { labels: it.labels, caption: it.caption, item: it };
+      return null;
+    },
+    items: () => [...S.items.values()],
   };
 
   checkSession();

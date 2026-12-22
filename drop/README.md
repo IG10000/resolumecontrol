@@ -99,6 +99,35 @@ Resolume computer.
 9. **The PIN.** On a second phone, open the app address without typing the PIN.
    It shows the PIN screen and no clips. The client link still works on that phone.
 
+10. **Cue bar.** In Launch, tap **Cue** and type `<a clip name> on layer 2, fade in` (use a real clip name from your show).
+    The line under the box says what will happen. Press Go: the clip fades up over 2 seconds.
+    Then type `fade out layer 2`. It fades down and the layer clears.
+11. **Speak a cue.** Tap the box, then the mic on your phone's keyboard, and say `column 3`.
+    The words appear in the box. Press Go and column 3 fires.
+12. **Find a clip.** In the Cue box, type a few words about a clip, such as `gold` or `logo`.
+    A list of clips appears. **Find** shows it in the grid; **Fire** plays it.
+13. **Labels.** Send a file from a phone, then open Uploads.
+    The upload shows labels like colours, `calm` or `fast`, `portrait` and words from the file name. Tap a label to see every upload with it.
+
+## Labels and meaning search
+
+Each upload gets labels made on the Resolume computer with FFmpeg: its main colours (gold, red, blue,
+black and white…), dark or bright, still / calm / slow / fast / flashing, its shape (landscape, portrait,
+ultra wide, transparent), and the words in its file name. This needs no internet and costs nothing. The
+Uploads tab has a search box that uses them, and the Cue bar shows them on clips that came from uploads.
+
+Search by meaning is optional. It uses your own Cloudflare **meaning** Worker (free plan, with a daily cap).
+In Uploads > Upload settings > Meaning search, paste its address (starting with https://) and the key made
+for Resolume, then save. The key stays in this computer's settings file and is never shown again.
+
+- With it, the Cue bar also finds clips by meaning: only each clip's name, file name and labels are sent.
+- **Search uploads by meaning too** (off until you tick it): also sends each upload's file name and labels.
+- **Describe what each upload shows** (off until you tick it): sends one small still of each client file so
+  the engine can add words like "a dancer on stage". This works only if your engine has a picture reader;
+  if it doesn't, Settings says so and uploads keep their colour, movement and name labels.
+- If the engine is offline, slow or used up for the day, search quietly uses the local index instead, and
+  show control never waits for it.
+
 ## Good to know
 
 - Converted clips are saved in `Documents\Imminence Drop\media\<event>\<client>`.

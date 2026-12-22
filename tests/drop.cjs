@@ -261,6 +261,32 @@ async function flow(tmp) {
     check(st2.event.code !== st.event.code, 'a new event code can be made');
     check((await json(D + '/api/items', { headers: { 'X-Drop-Token': tokA } })).status === 401, 'after a new code, old client sessions stop working');
 
+    // 7b. Labels and meaning search
+    const byName = (n) => all.find((x) => x.name === n);
+    const promo = byName('Promo Video.mp4'), poster = byName('poster.png'), jingle = byName('jingle.mp3');
+    check(all.filter((x) => x.status !== 'rejected').every((x) => Array.isArray(x.labels) && x.labels.length), 'every upload got labels');
+    check(promo && promo.labels.includes('colourful') && promo.labels.includes('landscape') && promo.labels.includes('promo'), `video labels read its pixels and name (${promo && promo.labels.join(', ')})`);
+    check(poster && poster.labels.includes('picture'), `picture labels (${poster && poster.labels.join(', ')})`);
+    check(jingle && jingle.labels.includes('sound') && jingle.labels.includes('jingle'), `sound labels (${jingle && jingle.labels.join(', ')})`);
+    check(promo && promo.clipName && vc.name.value === promo.clipName, 'the app can match labels to the clip by its name in Resolume');
+    check((await json(D + '/admin/api/meaning/status')).status === 401, 'meaning search needs the PIN');
+    let ms = (await json(D + '/admin/api/meaning/status', { headers: admin })).body;
+    check(ms.mode === 'local' && !ms.engine, 'with no engine set up, search runs on the local index');
+    const idx = (await json(D + '/admin/api/meaning/index', { method: 'POST', headers: adminJson, body: JSON.stringify({ docs: [{ key: 'clip-abc1', text: 'Gold Particles. gold, slow, dark' }, { key: 'clip-zz2', text: 'Neon Tunnel' }, { key: '../evil', text: 'x' }, { key: 'clip-big', text: '' }] }) })).body;
+    check(idx && idx.sent === 0, 'clip texts are kept locally (no engine to send to)');
+    let mq = (await json(D + '/admin/api/meaning/query', { method: 'POST', headers: adminJson, body: JSON.stringify({ text: 'gold partcles', topK: 5 }) })).body;
+    check(mq.mode === 'local' && mq.matches[0] && mq.matches[0].id === 'clip-abc1' && !mq.matches.some((m) => m.id === '../evil'), 'clip search by description works, bad keys ignored');
+    mq = (await json(D + '/admin/api/meaning/query', { method: 'POST', headers: adminJson, body: JSON.stringify({ text: 'promo', scope: 'uploads' }) })).body;
+    check(mq.matches[0] && mq.matches[0].id === 'upload-' + promo.id, 'upload search finds the promo video by its labels');
+    const badUrl = await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ meaning: { url: 'http://meaning.example.workers.dev' } }) });
+    check(badUrl.status === 400, 'the meaning engine address must be https');
+    let ss = (await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ meaning: { url: 'https://meaning.example.invalid', key: 'k-123', uploads: false } }) })).body;
+    check(ss.meaning.url === 'https://meaning.example.invalid' && ss.meaning.hasKey && !JSON.stringify(ss).includes('k-123'), 'the key is saved on the helper and never sent back');
+    mq = (await json(D + '/admin/api/meaning/query', { method: 'POST', headers: adminJson, body: JSON.stringify({ text: 'gold particles' }) })).body;
+    check(mq.mode === 'local' && mq.matches[0] && mq.matches[0].id === 'clip-abc1', 'engine unreachable: search still answers from the local index');
+    ss = (await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ meaning: { url: '', clearKey: true } }) })).body;
+    check(!ss.meaning.hasKey && !ss.meaning.engine, 'the engine can be switched off again');
+
     // 8. Pages load
     const page = await (await fetch(D + '/')).text();
     check(/Send your content/.test(page), 'client page is served at /');
