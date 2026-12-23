@@ -110,6 +110,40 @@ Resolume computer.
 10. **Big file waits.** In Uploads > Upload settings, set "Files that wait for your Start" to **Every file** and save. Send a short video from a phone.
     The amber bar appears at the bottom of your app with the file's name, and nothing new appears in Resolume. Press **Start**: it converts and lands in UPLOADS. Set it back to **Big files only** and save.
 
+10. **Cue bar.** In Launch, tap **Cue** and type `<a clip name> on layer 2, fade in` (use a real clip name from your show).
+    The line under the box says what will happen. Press Go: the clip fades up over 2 seconds.
+    Then type `fade out layer 2`. It fades down and the layer clears.
+11. **Speak a cue.** Tap the box, then the mic on your phone's keyboard, and say `column 3`.
+    The words appear in the box. Press Go and column 3 fires.
+12. **Find a clip.** In the Cue box, type a few words about a clip, such as `gold` or `logo`.
+    A list of clips appears. **Find** shows it in the grid; **Fire** plays it.
+13. **Labels.** Send a file from a phone, then open Uploads.
+    The upload shows labels like colours, `calm` or `fast`, `portrait` and words from the file name. Tap a label to see every upload with it.
+
+## Labels and meaning search
+
+Each upload gets labels made on the Resolume computer with FFmpeg: its main colours (gold, red, blue,
+black and white…), dark or bright, still / calm / slow / fast / flashing, its shape (landscape, portrait,
+ultra wide, transparent), and the words in its file name. This needs no internet and costs nothing. The
+Uploads tab has a search box that uses them, and the Cue bar shows them on clips that came from uploads.
+
+Search by meaning is optional. It uses your own Cloudflare **meaning** Worker (free plan, with a daily cap).
+The helper makes its own key the first time it starts and keeps it in this computer's settings file; the key
+never leaves this computer. To switch it on, once:
+
+1. In Uploads > Upload settings > Meaning search, paste your meaning engine's address (it starts with https://) and press **Save settings**.
+2. Press **Copy** next to **Pairing code** and send that code to Claude. It isn't a password: it lets the engine recognise this computer's key.
+
+Until Claude has registered the code, search uses the local index and Settings says "Not paired yet".
+
+- With it, the Cue bar also finds clips by meaning: only each clip's name, file name and labels are sent.
+- **Search uploads by meaning too** (off until you tick it): also sends each upload's file name and labels.
+- **Describe what each upload shows** (off until you tick it): sends one small still of each client file so
+  the engine can add words like "a dancer on stage". Your engine has no picture reader yet, so for now this
+  does nothing: Settings says so, and uploads keep their colour, movement and name labels.
+- If the engine is offline, slow or used up for the day, search quietly uses the local index instead, and
+  show control never waits for it.
+
 ## Good to know
 
 - Converted clips are saved in `Documents\Imminence Drop\media\<event>\<client>`.

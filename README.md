@@ -20,6 +20,42 @@ clips that start in Resolume light up on the phone, faders move by themselves, B
 | **Uploads** | Client uploads (needs the helper): the link and event code for clients, every upload with its progress, which screen and layer it went to, Retry / Load again / Send to, the screen map and upload settings. |
 | **More** | **Tonight** tally, live **output preview** (on Resolume versions that support snapshots). Undo / redo, save, save as, open, new composition. Add layers, columns, decks and groups. Deck manager. App settings. Connection info. |
 
+### Cue bar: type or say what to do
+
+Tap **Cue** in Launch (or press `/` on a keyboard) and type what you want, the way you'd say it:
+
+| You type or say | What happens |
+|---|---|
+| `logo loop on layer 2, fade in` | fires the clip called Logo Loop on layer 2 with a 2 s fade |
+| `bring up the tunnel slowly` | fires Neon Tunnel with a 4 s fade (`quick` = 1 s, `over 5 seconds` = 5 s) |
+| `hit the strobe` / `cut to city night` | fires it with no fade |
+| `fade out layer 3` / `fade out the tunnel` | fades that layer down, then clears it and puts its level back |
+| `stop layer 1` / `stop smoke logo` | stops that layer |
+| `column 4` / `go chorus` | fires a column by number or name |
+| `next on layer 2` | fires the next clip on that layer |
+| `layer 2 50%`, `layer 3 opacity 20%`, `master 80` | sets a level (add `over 3 seconds` to fade it) |
+| `solo layer 4`, `bypass layer 3`, `bpm 128` | what they say |
+| `stop all` | STOP ALL, after a second tap |
+| `slow gold particles` | not a cue, so it **searches** your clips and lists them with Fire and Find |
+
+The line under the box always says what will happen before you press **Go**. Fades work two ways: if
+something is already playing on that layer, Resolume crossfades (the layer's transition time is set for that
+one cue and put back after); on an empty layer the layer's master rises from 0.
+
+All of this is plain rules running on the phone, so it works with **no internet**. Clip names are matched by
+their words, small typos are fine, and a clip with no name is matched by its file name. When two clips have the
+same name, it lists both so you pick.
+
+**Speaking:** phones only let a web page use the microphone on secure (https) pages, and at the venue the app runs on
+plain http, so use the **mic on your phone's keyboard** to dictate into the box. Where the page's own mic works,
+clear cues fire straight away and anything unsure waits for Go.
+
+**Search by meaning** (optional): through the Imminence helper, clips are also searched by meaning using your own
+Cloudflare meaning engine, so a description that shares no word with a clip's name can still find it. The helper
+makes its own key; you pair it once by sending Claude the pairing code from Upload settings. Without it,
+or when it's offline or out of free allowance for the day, search uses a local index on the Resolume computer
+(words and close spellings). See [drop/README.md](drop/README.md#labels-and-meaning-search).
+
 Every parameter also has hidden extras:
 
 - **Long-press its label** for: exact value, reset, reset including animation, and (on Resolume versions that support it) **animation source**: BPM sync, timeline, audio FFT, dashboard dial…
@@ -150,6 +186,9 @@ cd dev
 npm install
 npm run mock          # → http://localhost:8080/imminence/
 npm test              # end-to-end tests in a phone-sized browser (needs Playwright)
+node ../tests/cues.cjs            # cue parser and clip search (no browser needed)
+node ../tests/cues-dom.cjs        # the cue bar against the mock, in jsdom (npm i jsdom)
+node ../tests/labels-meaning.cjs  # upload labels (needs FFmpeg) and the meaning search client
 ```
 
 The tests drive the real UI and check Resolume's state through the REST API. They cover:
