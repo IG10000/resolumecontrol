@@ -268,7 +268,18 @@
     const msg = { action: 'trigger', parameter: path };
     if (value !== undefined) msg.value = value;
     if (!conn.send(msg)) { IMM.toast('Not connected to Resolume', 'error', 1500); return false; }
-    if (value !== false && /\/(clips|columns)\/by-id\/\d+\/connect$/.test(path) && IMM.tonight) IMM.tonight.bump('fired');
+    if (value !== false && IMM.tonight) {
+      // Counted after the command has gone out: the reward never delays the fire.
+      const m = path.match(/\/(clips|columns)\/by-id\/(\d+)\/connect$/);
+      if (m) {
+        let name = '';
+        try {
+          const md = IMM.model;
+          if (m[1] === 'clips' && md && md.clips) { const c = md.clips.get(Number(m[2])) || md.clips.get(m[2]); if (c) name = md.clipName(c); }
+        } catch { /* name is only for the recap */ }
+        IMM.tonight.bump('fired', 1, { name, column: m[1] === 'columns' });
+      }
+    }
     return true;
   }
 

@@ -393,7 +393,8 @@
       }
       try {
         const msg = await run(cmd);
-        haptic(14);
+        haptic('success');
+        if (IMM.tonight) IMM.tonight.bump('cues');
         toast(msg, 'ok', 1500);
         remember(input.value.trim());
         if (how !== 'keep') s.close();

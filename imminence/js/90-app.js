@@ -30,6 +30,7 @@
       for (const b of tabbar.querySelectorAll('[data-tab]')) b.classList.toggle('active', b.dataset.tab === name);
       placeMarker();
       if (views[name].show) views[name].show();
+      if (IMM.game) IMM.game.flush();
       IMM.store.set('tab', name);
       if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
     },
@@ -140,6 +141,17 @@
     s.body.appendChild(IMM.tempoPanel(s.scope, tc));
     s.body.addEventListener('pointerdown', (e) => { if (e.target.closest('.tap-big') || /RESYNC/.test(e.target.textContent || '')) beatT0 = performance.now(); });
   });
+
+  // How far (in ms) right now is from the nearest beat of the local metronome,
+  // or null when there's no tempo. The game layer uses it for the beat combo.
+  IMM.beat = {
+    error() {
+      if (!(bpm > 20) || conn.state !== 'open') return null;
+      const period = 60000 / bpm;
+      const ph = ((performance.now() - beatT0) % period) / period;
+      return Math.min(ph, 1 - ph) * period;
+    },
+  };
 
   // Beat light: a local metronome at the current BPM.
   function beatLoop(t) {

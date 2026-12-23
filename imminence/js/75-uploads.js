@@ -56,19 +56,40 @@
     const input = h('input.input.pin-input#vj-pin', { type: 'password', inputmode: 'numeric', autocomplete: 'current-password', maxlength: '12', placeholder: 'PIN', 'aria-label': 'PIN' });
     const err = h('div.login-err', msg || '');
     const btn = h('button.btn.primary.wide', { type: 'submit' }, 'Open');
+    // Big keypad: easy to hit one-handed in the dark. The PIN box stays for a keyboard or a password manager.
+    const dots = h('div.pin-dots', { 'aria-hidden': 'true' });
+    const paintDots = () => {
+      const n = Math.max(4, input.value.length);
+      dots.replaceChildren(...Array.from({ length: Math.min(12, n) }, (_, i) => h('span' + (i < input.value.length ? '.on' : ''))));
+    };
+    input.addEventListener('input', paintDots);
+    const key = (label, fn, cls = '') => h('button.pin-key' + cls, { type: 'button', 'aria-label': label === '⌫' ? 'Delete' : label, onclick: () => { fn(); haptic('tick'); paintDots(); } }, label);
+    const pad = h('div.pin-pad',
+      ...'123456789'.split('').map((d) => key(d, () => { if (input.value.length < 12) input.value += d; })),
+      key('⌫', () => { input.value = input.value.slice(0, -1); }, '.ghost'),
+      key('0', () => { if (input.value.length < 12) input.value += '0'; }),
+      h('button.pin-key.go', { type: 'submit', 'aria-label': 'Open' }, '→'));
+    paintDots();
     const form = h('form.login-card', IMM.imp('wake', 84), IMM.lockup('login-lockup'),
       h('div.login-title', 'Your VJ app'),
       h('p.hint', 'Enter the PIN shown in the Imminence window on the Resolume computer. This phone stays logged in for 30 days.'),
-      input, err, btn);
+      dots, input, err, pad, btn);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       btn.disabled = true;
       try {
         const r = await fetch('/vj/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: input.value.trim() }), credentials: 'same-origin' });
         const j = await r.json().catch(() => ({}));
-        if (!r.ok) { err.textContent = j.error || 'That didn\'t work.'; input.select(); return; }
+        if (!r.ok) {
+          err.textContent = j.error || 'That didn\'t work.';
+          form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake');
+          haptic('warn'); input.value = ''; paintDots(); return;
+        }
+        form.classList.add('unlocked');
+        const face = form.querySelector('.imp'); if (face) face.classList.replace('wake', 'happy');
+        haptic('success');
+        await new Promise((res) => setTimeout(res, 380));
         hideLogin();
-        haptic(15);
         loggedIn();
         conn.reconnectNow();
       } catch { err.textContent = 'The Imminence helper isn\'t answering. Is its window open on the Resolume computer?'; }
@@ -218,11 +239,11 @@
       h('button.btn.sm.ghost', { type: 'button', onclick: () => IMM.app.show('uploads') }, 'See'));
   }
   async function start(it) {
-    try { await api(`/items/${it.id}/start`, { method: 'POST', json: {} }); haptic(10); toast(`Converting ${it.name}`, 'ok', 1600); }
+    try { await api(`/items/${it.id}/start`, { method: 'POST', json: {} }); haptic('success'); if (IMM.tonight) IMM.tonight.bump('started'); toast(`Converting ${it.name}`, 'ok', 1600); }
     catch (e) { toast(e.message, 'error', 3500); }
   }
   async function startAll() {
-    try { const r = await api('/items/start-all', { method: 'POST', json: {} }); haptic(10); toast(`${r.started} file${r.started === 1 ? '' : 's'} will convert one at a time`, 'ok', 2000); }
+    try { const r = await api('/items/start-all', { method: 'POST', json: {} }); haptic('success'); if (IMM.tonight && r.started) IMM.tonight.bump('started', r.started); toast(`${r.started} file${r.started === 1 ? '' : 's'} will convert one at a time`, 'ok', 2000); }
     catch (e) { toast(e.message, 'error', 3500); }
   }
 

@@ -215,9 +215,35 @@
   }
   function seg(root, key, value) { for (const b of root.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset[key] === value)); }
 
+  // Where the file is, as four steps (a progress you can see is a reason to wait).
+  const STEP = { uploading: 0, uploaded: 0, checking: 0, ready: 1, failed: 1, rejected: 0, queued: 2, waiting: 2, converting: 2, loading: 2, done: 4 };
+  function renderSteps(c, it) {
+    const n = STEP[it.status] ?? 0;
+    [...c.q('.steps').children].forEach((li, i) => {
+      li.className = i < n ? 'done' : i === n ? (it.status === 'failed' || it.status === 'rejected' ? 'bad' : 'now') : '';
+    });
+    // A small celebration the moment the file reaches the VJ.
+    if (it.status === 'done' && c.lastStatus && c.lastStatus !== 'done') {
+      c.el.classList.remove('landed'); void c.el.offsetWidth; c.el.classList.add('landed');
+      const burst = document.createElement('div');
+      burst.className = 'burst';
+      for (let i = 0; i < 14; i++) {
+        const p = document.createElement('i'); const a = (i / 14) * Math.PI * 2; const d = 50 + Math.random() * 50;
+        p.style.setProperty('--dx', Math.round(Math.cos(a) * d) + 'px'); p.style.setProperty('--dy', Math.round(Math.sin(a) * d) + 'px');
+        p.style.setProperty('--c', ['#C6FF3D', '#FFC93C', '#A68BFF', '#4DD8FF'][i % 4]); p.style.setProperty('--r', Math.round(Math.random() * 360) + 'deg');
+        burst.appendChild(p);
+      }
+      c.el.appendChild(burst);
+      setTimeout(() => burst.remove(), 1200);
+      try { if (navigator.vibrate) navigator.vibrate([12, 70, 18]); } catch { /* no vibration */ }
+    }
+    c.lastStatus = it.status;
+  }
+
   function render(it) {
     const c = card(it);
     const [label, cls] = LABELS[it.status] || [it.status, ''];
+    renderSteps(c, it);
     c.q('.name').textContent = it.name;
     const bits = [MB(it.size)];
     if (it.media && it.media.width) bits.push(`${it.media.width}×${it.media.height}`);

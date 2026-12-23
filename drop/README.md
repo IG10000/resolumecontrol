@@ -69,7 +69,7 @@ Do these in order. Each step says what you should see.
    A window opens and says **IMMINENCE is running**, with your app's address, your PIN, the client link and the event code.
 10. If Windows asks about the firewall, tick **Private networks** and press **Allow access**.
 11. On your phone (same Wi-Fi), open the **Your app** address from that window, for example `http://192.168.1.20:8090/vj`. Type the PIN.
-    You see Imp, then the clip grid from Resolume. Add it to your home screen for a full-screen app.
+    You see Imp and a number keypad. After the PIN, the clip grid from Resolume, with a small gold ring (your level) at the top. Add it to your home screen for a full-screen app.
     Open the **Uploads** tab, then **Resolume, FFmpeg and disk**: Resolume shows its version, FFmpeg says it makes DXV.
 12. In **Uploads**, open **Screens and layers**, pick your setup in the list and press **Load**.
     (Drop finds the files in Documents > Resolume Arena. You can also press **Upload a file**.)
@@ -103,22 +103,28 @@ Resolume computer.
    The Uploads tab shows HAP Alpha or PNG, and you can see layers below it through the empty parts.
 7. **Big file and dropped Wi-Fi.** Send a large file (1 GB or more). Halfway, turn the phone's Wi-Fi off, wait 10 seconds, turn it back on.
    The upload carries on from where it stopped.
-8. **The guard.** In Launch, tap the teal **UPLOADS** column header.
+8. **The guard.** In Launch, tap the violet **UPLOADS** column header.
    It asks before firing. Press cancel.
 9. **The PIN.** On a second phone, open the app address without typing the PIN.
    It shows the PIN screen and no clips. The client link still works on that phone.
 10. **Big file waits.** In Uploads > Upload settings, set "Files that wait for your Start" to **Every file** and save. Send a short video from a phone.
     The amber bar appears at the bottom of your app with the file's name, and nothing new appears in Resolume. Press **Start**: it converts and lands in UPLOADS. Set it back to **Big files only** and save.
 
-10. **Cue bar.** In Launch, tap **Cue** and type `<a clip name> on layer 2, fade in` (use a real clip name from your show).
+11. **Cue bar.** In Launch, tap **Cue** and type `<a clip name> on layer 2, fade in` (use a real clip name from your show).
     The line under the box says what will happen. Press Go: the clip fades up over 2 seconds.
     Then type `fade out layer 2`. It fades down and the layer clears.
-11. **Speak a cue.** Tap the box, then the mic on your phone's keyboard, and say `column 3`.
+12. **Speak a cue.** Tap the box, then the mic on your phone's keyboard, and say `column 3`.
     The words appear in the box. Press Go and column 3 fires.
-12. **Find a clip.** In the Cue box, type a few words about a clip, such as `gold` or `logo`.
+13. **Find a clip.** In the Cue box, type a few words about a clip, such as `gold` or `logo`.
     A list of clips appears. **Find** shows it in the grid; **Fire** plays it.
-13. **Labels.** Send a file from a phone, then open Uploads.
+14. **Labels.** Send a file from a phone, then open Uploads.
     The upload shows labels like colours, `calm` or `fast`, `portrait` and words from the file name. Tap a label to see every upload with it.
+15. **The game layer.** Fire a few clips in Launch.
+    A small gold chip says **+2 XP** under the header, and nothing covers the clips. Open **More**: Tonight shows your rank and clips fired, and any badge you earned plays there.
+16. **The recap.** In More > Tonight, press **End show and see recap**.
+    A story of cards shows time live, clips fired and XP. Tap through to the end, or press × to close.
+17. **Danger needs a hold.** In More > Danger, tap **Hold: Disconnect all** once.
+    Nothing happens. Press and hold until the red fill reaches the end: it asks to confirm. Press cancel.
 
 ## Labels and meaning search
 
