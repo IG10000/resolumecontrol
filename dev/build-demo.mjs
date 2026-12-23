@@ -26,7 +26,9 @@ fs.mkdirSync(OUT, { recursive: true });
 
 const copyDir = (from, to) => fs.cpSync(from, to, { recursive: true });
 function fromGit(ref, dir, to) {
-  const files = execFileSync('git', ['-C', ROOT, 'ls-tree', '-r', '--name-only', ref, dir]).toString().trim().split('\n').filter(Boolean);
+  let files;
+  try { files = execFileSync('git', ['-C', ROOT, 'ls-tree', '-r', '--name-only', ref, dir], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().split('\n').filter(Boolean); }
+  catch { console.log(`(skipping the "before" screens: ${ref} isn't fetched)`); return false; }
   for (const f of files) {
     const dest = path.join(to, path.relative(dir, f));
     fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -70,7 +72,9 @@ const status = {
   setup,
   screenFile: '',
   candidates: [{ path: 'C:\\Users\\VJ\\Documents\\Resolume Arena\\Preferences\\screensetup\\advanced.xml', label: 'Resolume Arena: current setup' }],
-  queue: { converting: 1, preparing: 0 },
+  queue: { converting: 1, preparing: 0, waiting: 1 },
+  holdMode: 'big',
+  holdOverMB: 500,
 };
 const MB = 1048576;
 const item = (o) => ({ received: o.size, progress: 0, error: '', warnings: [], fit: 'fit', screen: null, slot: null, output: null, preview: null, previewType: null, thumb: null, kind: 'video', media: { width: 1920, height: 1080, duration: 12, alpha: false }, ...o });
@@ -80,6 +84,7 @@ const items = [
   item({ id: 'd3', name: 'Photo slideshow.mp4', client: 'Acme Events', size: 1.6 * 1024 * MB, status: 'converting', progress: 0.62, createdAt: now - 6 * 60e3, screen: right.id, thumb: '/files-thumb/d3', hue: 300 }),
   item({ id: 'd4', name: 'Bridal party names.png', client: 'Tolu\'s cousin', size: 4.2 * MB, status: 'ready', kind: 'image', createdAt: now - 4 * 60e3, previewType: 'image', preview: '/files-preview/d4', media: { width: 3000, height: 2000 }, hue: 140 }),
   item({ id: 'd5', name: 'First dance visuals.mov', client: 'Acme Events', size: 2.3 * 1024 * MB, received: 0.37 * 2.3 * 1024 * MB, status: 'uploading', createdAt: now - 60e3, hue: 260 }),
+  item({ id: 'd7', name: 'Full show reel 4K.mov', client: 'Acme Events', size: 3.1 * 1024 * MB, status: 'waiting', createdAt: now - 2 * 60e3, heldAt: now - 90e3, screen: right.id, fit: 'fill', previewType: 'video', media: { width: 3840, height: 2160, duration: 312, alpha: false }, thumb: '/files-thumb/d7', hue: 45 }),
   item({ id: 'd6', name: 'Old promo.wmv', client: 'Bolt', size: 120 * MB, status: 'failed', error: 'This file is damaged near the end. Ask the client to export it again.', createdAt: now - 50 * 60e3, hue: 0 }),
 ];
 const clientScreens = { comp: setup.comp, screens: setup.screens.filter((s) => mapping[s.id]) };
@@ -149,7 +154,8 @@ const before = [
   ['Drop: client join', 'before/drop/index.html?client=join'],
   ['Drop: client send', 'before/drop/index.html?client=app'],
 ];
-const frames = (list) => list.map(([label, src]) => `<figure class="phone"><div class="screen"><iframe loading="lazy" src="${src}" title="${label}"></iframe></div><figcaption><a href="${src}">${label}</a></figcaption></figure>`).join('\n');
+const keep = (list) => list.filter(([, src]) => fs.existsSync(path.join(OUT, src.split('?')[0].split('#')[0])));
+const frames = (list) => keep(list).map(([label, src]) => `<figure class="phone"><div class="screen"><iframe loading="lazy" src="${src}" title="${label}"></iframe></div><figcaption><a href="${src}">${label}</a></figcaption></figure>`).join('\n');
 fs.writeFileSync(path.join(OUT, 'index.html'), `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Imminence app: every screen</title>

@@ -166,7 +166,7 @@
   const LABELS = {
     uploading: ['Uploading', 'busy'], uploaded: ['Checking the file', 'busy'], checking: ['Checking the file', 'busy'],
     ready: ['Ready to send', ''], queued: ['Waiting to convert', 'busy'], converting: ['Converting', 'busy'],
-    loading: ['Putting it in Resolume', 'busy'], done: ['With the VJ', 'good'], failed: ['Did not finish', 'bad'], rejected: ['Can\'t use this file', 'bad'],
+    waiting: ['Waiting for the VJ to start it', 'busy'], loading: ['Putting it in Resolume', 'busy'], done: ['With the VJ', 'good'], failed: ['Did not finish', 'bad'], rejected: ['Can\'t use this file', 'bad'],
   };
   const FIT_HELP = { fit: 'Whole picture, black around it if the shape differs.', fill: 'Covers the whole screen, edges may be cut.', stretch: 'Covers the screen, picture is squeezed to fit.' };
 
@@ -249,7 +249,7 @@
     if (isAudio && canChoose && state.setup && state.setup.screens.length) { c.q('.stage').hidden = false; c.q('.pv').hidden = true; c.q('.view').hidden = true; }
     c.q('.send').hidden = !canChoose || !(state.setup && state.setup.screens.length);
     c.q('.send').textContent = it.status === 'failed' ? 'Try again' : 'Send to the VJ';
-    c.q('.remove').hidden = !['uploading', 'uploaded', 'ready', 'failed', 'rejected', 'checking'].includes(it.status);
+    c.q('.remove').hidden = !['uploading', 'uploaded', 'ready', 'waiting', 'failed', 'rejected', 'checking'].includes(it.status);
 
     if (!canChoose && it.screen) c.screen = it.screen;
     if (!canChoose && it.fit) { c.fit = it.fit; seg(c.q('.fit'), 'fit', c.fit); }

@@ -185,13 +185,34 @@ async function prepare(it) {
   update(it, { status: 'ready', progress: 0 });
 }
 
-function send(it, { screen, fit }) {
+/** Does this file wait for the VJ's Start before converting? */
+function mustHold(it) {
+  if (config.holdMode === 'all') return true;
+  if (config.holdMode === 'off') return false;
+  return it.size >= Math.max(1, Number(config.holdOverMB) || 500) * 1024 * 1024;
+}
+
+/** A client (or you) sends a file to a screen. `start` is true when it's your own action. */
+function send(it, { screen, fit, start = false }) {
   const sc = screenById(screen);
   const map = config.mapping[screen];
   if (!sc || !map) throw Object.assign(new Error('That screen is not available.'), { status: 400 });
   if (!['fit', 'fill', 'stretch'].includes(fit)) fit = 'fit';
-  update(it, { screen, screenName: sc.name, fit, status: 'queued', progress: 0, error: '', warnings: [] });
+  if (!start && mustHold(it)) {
+    update(it, { screen, screenName: sc.name, fit, status: 'waiting', progress: 0, error: '', warnings: [], heldAt: Date.now() });
+    log(`Waiting for your Start: "${it.name}" (${(it.size / 1048576).toFixed(0)} MB) from ${it.client}`);
+    return;
+  }
+  update(it, { screen, screenName: sc.name, fit, status: 'queued', progress: 0, error: '', warnings: [], heldAt: null });
   convertQueue.push(() => convertAndLoad(it));
+}
+
+/** You pressed Start on a waiting file. */
+function startHeld(it) {
+  if (it.status !== 'waiting') return false;
+  send(it, { screen: it.screen, fit: it.fit, start: true });
+  log(`Started by you: "${it.name}"`);
+  return true;
 }
 
 async function convertAndLoad(it) {
@@ -489,7 +510,9 @@ function adminStatus() {
     setup: currentScreens(),
     screenFile: config.screenFile,
     candidates: screenFileCandidates(),
-    queue: { converting: convertQueue.size, preparing: prepQueue.size },
+    queue: { converting: convertQueue.size, preparing: prepQueue.size, waiting: [...items.values()].filter((it) => it.status === 'waiting').length },
+    holdMode: config.holdMode,
+    holdOverMB: config.holdOverMB,
   };
 }
 
@@ -604,6 +627,8 @@ const server = http.createServer(async (req, res) => {
         if (Number.isFinite(b.maxUploadGB) && b.maxUploadGB > 0) config.maxUploadGB = Math.min(500, b.maxUploadGB);
         if (typeof b.resolume === 'string' && /^[\w.-]+:\d+$/.test(b.resolume)) config.resolume = b.resolume;
         if (typeof b.yUp === 'boolean') config.yUp = b.yUp;
+        if (['big', 'all', 'off'].includes(b.holdMode)) config.holdMode = b.holdMode;
+        if (Number.isFinite(b.holdOverMB) && b.holdOverMB >= 1) config.holdOverMB = Math.min(500000, Math.round(b.holdOverMB));
         if (typeof b.ffmpeg === 'string' && b.ffmpeg.trim()) config.ffmpeg = b.ffmpeg.trim();
         if (typeof b.ffprobe === 'string' && b.ffprobe.trim()) config.ffprobe = b.ffprobe.trim();
         if (typeof b.mediaDir === 'string' && b.mediaDir.trim()) { fs.mkdirSync(b.mediaDir.trim(), { recursive: true }); config.mediaDir = b.mediaDir.trim(); }
@@ -647,16 +672,25 @@ const server = http.createServer(async (req, res) => {
         store.setScreens(null); config.screenFile = ''; store.saveConfig();
         return json(res, 200, adminStatus());
       }
-      const im = route.match(/^\/items\/([\w-]+)(\/retry|\/reload|\/send)?$/);
+      if (route === '/items/start-all' && req.method === 'POST') {
+        let n = 0;
+        for (const it of [...items.values()].sort((a, b) => (a.heldAt || 0) - (b.heldAt || 0))) if (startHeld(it)) n++;
+        return json(res, 200, { started: n });
+      }
+      const im = route.match(/^\/items\/([\w-]+)(\/retry|\/reload|\/send|\/start)?$/);
       if (im) {
         const it = items.get(im[1]);
         if (!it) return fail(res, 404, 'Not found');
         if (req.method === 'DELETE') { removeItem(it, { keepOutput: true }); return json(res, 200, { ok: true }); }
+        if (im[2] === '/start') {
+          if (!startHeld(it)) return fail(res, 409, 'This file is not waiting for a start.');
+          return json(res, 200, publicItem(it, true));
+        }
         if (im[2] === '/retry') {
           if (it.status === 'rejected' || it.status === 'uploading') return fail(res, 409, 'Nothing to retry.');
           if (!it.media) { prepQueue.push(() => prepare(it)); return json(res, 200, publicItem(it, true)); }
           if (!it.screen) { update(it, { status: 'ready', error: '' }); return json(res, 200, publicItem(it, true)); }
-          send(it, { screen: it.screen, fit: it.fit });
+          send(it, { screen: it.screen, fit: it.fit, start: true });
           return json(res, 200, publicItem(it, true));
         }
         if (im[2] === '/reload') {
@@ -670,7 +704,7 @@ const server = http.createServer(async (req, res) => {
           const b = await body(req);
           if (!it.media || !fs.existsSync(it.raw)) return fail(res, 409, 'The original upload is gone, so it can\'t be converted again.');
           if (!screenById(b.screen) || !config.mapping[b.screen]) return fail(res, 400, 'Map that screen to a layer first.');
-          send(it, { screen: b.screen, fit: b.fit || it.fit });
+          send(it, { screen: b.screen, fit: b.fit || it.fit, start: true });
           return json(res, 200, publicItem(it, true));
         }
       }

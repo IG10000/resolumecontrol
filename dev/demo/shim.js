@@ -132,7 +132,17 @@
       }
       if (r === '/mapping' && method === 'PUT') { H.status.mapping = body.mapping; return reply(200, H.status); }
       if (r.startsWith('/screens')) return reply(200, H.status);
+      if (r === '/items/start-all') {
+        const w = H.items.filter((x) => x.status === 'waiting');
+        for (const it of w) { it.status = 'queued'; for (const src of sources) src.fire('item', it); }
+        return reply(200, { started: w.length });
+      }
       const im = r.match(/^\/items\/([\w-]+)(\/\w+)?$/);
+      if (im && im[2] === '/start') {
+        const it = H.items.find((x) => x.id === im[1]);
+        if (it) { it.status = 'converting'; it.progress = 0.05; for (const src of sources) src.fire('item', it); }
+        return reply(200, it || {});
+      }
       if (im) {
         if (method === 'DELETE') { H.items = H.items.filter((x) => x.id !== im[1]); emitAdmin('removed', { id: im[1] }); }
         return reply(200, { ok: true });
