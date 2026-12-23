@@ -33,6 +33,14 @@ UPLOADS cell, not playing.
   is playing is touched.
 - Uploaded clips are orange, named "Client · file name", and set to ignore
   column triggers.
+- **Big files wait for your Start.** Converting a big file takes CPU from
+  Arena, so a file of 500 MB or more waits until you press **Start**. An amber
+  bar shows on every tab of your app ("Big file waiting", with the file, its
+  size and the client), and the Uploads tab gets a count. Press **Start** when
+  your PC stats look calm, or **Start all** for several (they convert one at a
+  time). The client's phone says "Waiting for the VJ to start it". Change the
+  size, or make every file wait, or none, in **Uploads > Upload settings**.
+  The bar shows only while your app is open, so glance at it between songs.
 
 **Never fire the UPLOADS column header.** Fire uploaded clips one at a time.
 The empty cells in that column can stop what's playing on those layers. The
@@ -51,8 +59,9 @@ Do these in order. Each step says what you should see.
 4. Close the Command Prompt window and open a new one (so it finds the new programs).
 5. Type `ffmpeg -version` and press Enter.
    The first line says `ffmpeg version 8` (or 7.1 or newer). If it says "not recognized", restart the computer and try again.
-6. On GitHub, open the **resolumecontrol** repository, switch to the branch
-   **claude/one-app** (or **main** once it's merged), press **Code**, then **Download ZIP**.
+6. On the Resolume computer, open https://github.com/IG10000/resolumecontrol in a browser
+   (it's public, no sign-in needed). Press the green **Code** button, then **Download ZIP**.
+   You get a file called `resolumecontrol-main.zip` in Downloads.
 7. Unzip it somewhere simple, like `Documents\Imminence`.
    You see the folders `drop` and `imminence` inside. Keep them side by side.
 8. In Resolume Arena, open **Preferences**, go to **Webserver**, and turn it on (port 8080).
@@ -98,6 +107,8 @@ Resolume computer.
    It asks before firing. Press cancel.
 9. **The PIN.** On a second phone, open the app address without typing the PIN.
    It shows the PIN screen and no clips. The client link still works on that phone.
+10. **Big file waits.** In Uploads > Upload settings, set "Files that wait for your Start" to **Every file** and save. Send a short video from a phone.
+    The amber bar appears at the bottom of your app with the file's name, and nothing new appears in Resolume. Press **Start**: it converts and lands in UPLOADS. Set it back to **Big files only** and save.
 
 ## Good to know
 

@@ -155,6 +155,7 @@
         fresh.add(it.id);
       }
       if (!prev && it.status === 'uploading') toast(`${it.client} is sending ${it.name}`, 'info', 2200);
+      if (it.status === 'waiting' && (!prev || prev.status !== 'waiting')) { haptic([20, 60, 20]); fresh.add(it.id); }
       itemsChanged();
     });
     es.addEventListener('removed', (e) => { S.items.delete(JSON.parse(e.data).id); itemsChanged(); });
@@ -170,7 +171,8 @@
   const BUSY = new Set(['uploading', 'uploaded', 'checking', 'queued', 'converting', 'loading']);
   function itemsChanged() {
     let busy = 0, failed = 0;
-    for (const it of S.items.values()) { if (BUSY.has(it.status)) busy++; if (it.status === 'failed') failed++; }
+    for (const it of S.items.values()) { if (BUSY.has(it.status) || it.status === 'waiting') busy++; if (it.status === 'failed') failed++; }
+    renderHoldBar();
     if (tabBtn) {
       let b = tabBtn.querySelector('.tab-badge');
       const n = busy + failed;
@@ -182,6 +184,45 @@
       }
     }
     if (S.visible) renderItems();
+  }
+
+  // ------------------------------------------------------------ big files waiting for your Start
+  // A bar above the tabs, on every tab, while any file waits. Converting a big
+  // file takes CPU from Arena, so it starts only when you press Start.
+  const holdBar = h('div.hold-bar', { hidden: true, role: 'status', 'aria-live': 'polite' });
+  const appEl = document.getElementById('app');
+  const tabbarEl = document.getElementById('tabbar');
+  if (appEl && tabbarEl) appEl.insertBefore(holdBar, tabbarEl);
+  const waitingList = () => [...S.items.values()].filter((it) => it.status === 'waiting').sort((a, b) => (a.heldAt || a.createdAt) - (b.heldAt || b.createdAt));
+  let holdSig = '';
+  function renderHoldBar() {
+    const list = S.mode === 'ready' ? waitingList() : [];
+    const sig = list.map((x) => x.id).join();
+    if (sig === holdSig) return;
+    holdSig = sig;
+    holdBar.hidden = !list.length;
+    document.body.classList.toggle('has-hold', list.length > 0);
+    clear(holdBar);
+    if (!list.length) return;
+    const first = list[0];
+    const text = list.length === 1
+      ? h('div.hold-text', h('b', 'Big file waiting'), h('span', `${first.name} · ${mb(first.size)} · ${first.client}`))
+      : h('div.hold-text', h('b', `${list.length} files waiting`), h('span', `${mb(list.reduce((n, x) => n + x.size, 0))} in all · they convert one at a time`));
+    holdBar.append(
+      h('span.hold-icon', { html: '<svg viewBox="0 0 24 24"><path d="M12 4v10M7.5 9.5 12 14l4.5-4.5"/><path d="M5 19h14"/></svg>' }),
+      text,
+      list.length === 1
+        ? h('button.btn.sm.primary', { type: 'button', onclick: () => start(first) }, 'Start')
+        : h('button.btn.sm.primary', { type: 'button', onclick: startAll }, 'Start all'),
+      h('button.btn.sm.ghost', { type: 'button', onclick: () => IMM.app.show('uploads') }, 'See'));
+  }
+  async function start(it) {
+    try { await api(`/items/${it.id}/start`, { method: 'POST', json: {} }); haptic(10); toast(`Converting ${it.name}`, 'ok', 1600); }
+    catch (e) { toast(e.message, 'error', 3500); }
+  }
+  async function startAll() {
+    try { const r = await api('/items/start-all', { method: 'POST', json: {} }); haptic(10); toast(`${r.started} file${r.started === 1 ? '' : 's'} will convert one at a time`, 'ok', 2000); }
+    catch (e) { toast(e.message, 'error', 3500); }
   }
 
   // ------------------------------------------------------------ view
@@ -238,7 +279,9 @@
 
   function uploadsCard() {
     const s = ui.section('Uploads', 'up.list');
+    els.startAll = h('div.btn-row.tight.start-all-row', { hidden: true }, h('button.btn.primary', { type: 'button', onclick: startAll }, 'Start all waiting files'));
     s.body.append(
+      els.startAll,
       h('div.notice.warn', h('b', 'Never fire the UPLOADS column header. '), 'Fire uploaded clips one at a time. Empty cells in that column can stop what\'s playing on those layers.'),
       els.items = h('div.up-list'));
     return s.card;
@@ -281,6 +324,12 @@
       f('FFmpeg program', 'ffmpeg', { placeholder: 'ffmpeg' }),
       f('FFprobe program', 'ffprobe', { placeholder: 'ffprobe' }),
       f('Folder for converted clips', 'mediaDir'),
+      h('label.field', h('span', 'Files that wait for your Start'),
+        h('select.select', { name: 'holdMode' },
+          h('option', { value: 'big' }, 'Big files only'),
+          h('option', { value: 'all' }, 'Every file'),
+          h('option', { value: 'off' }, 'None: convert straight away'))),
+      f('Big means this size or more (MB)', 'holdOverMB', { type: 'number', min: '1', max: '500000', placeholder: '500' }),
       h('label.check', h('input', { type: 'checkbox', name: 'yUp' }), h('span', 'Flip up and down when placing clips (only if test 3 put a clip in the wrong place vertically)')),
       h('div.btn-row', h('button.btn.primary', { type: 'submit' }, 'Save settings'), els.setSaved = h('span.dim.small')));
     form.addEventListener('input', () => { form.dataset.touched = '1'; els.setSaved.textContent = 'Not saved'; });
@@ -321,7 +370,7 @@
       h('span', 'Resolume'), h('b', r && r.ok ? `${p.name || 'Resolume'} ${[p.major, p.minor, p.micro].filter((x) => x != null).join('.')} · ${r.comp.width}×${r.comp.height}, ${r.comp.layers.length} layers` : `Not reachable at ${st.resolumeHost}`),
       h('span', 'FFmpeg'), h('b', f.ok ? `${f.version} · ${f.dxv ? 'videos become DXV' : 'no DXV, videos become HAP'}` : (f.error || 'Missing')),
       h('span', 'Free space'), h('b', `${st.freeGB} GB`),
-      h('span', 'Queue'), h('b', `${(st.queue && st.queue.converting) || 0} converting · ${(st.queue && st.queue.preparing) || 0} checking`));
+      h('span', 'Queue'), h('b', `${(st.queue && st.queue.converting) || 0} converting · ${(st.queue && st.queue.preparing) || 0} checking · ${(st.queue && st.queue.waiting) || 0} waiting for you`));
 
     renderScreenFiles();
     renderScreens();
@@ -334,6 +383,8 @@
       form.elements.ffprobe.value = f.ffprobe || '';
       form.elements.mediaDir.value = st.mediaDir || '';
       form.elements.yUp.checked = !!st.yUp;
+      form.elements.holdMode.value = st.holdMode || 'big';
+      form.elements.holdOverMB.value = st.holdOverMB || 500;
     }
   }
   bus.on('status', () => { if (S.visible) renderStatus(); });
@@ -341,8 +392,9 @@
   const LABEL = {
     uploading: 'Uploading', uploaded: 'Checking', checking: 'Checking', ready: 'Client hasn\'t sent it yet', queued: 'Waiting to convert',
     converting: 'Converting', loading: 'Loading into Resolume', done: 'In Resolume', failed: 'Failed', rejected: 'Rejected',
+    waiting: 'Waiting for your Start',
   };
-  const CLS = { done: 'good', failed: 'bad', rejected: 'bad', ready: '', uploading: 'busy', uploaded: 'busy', checking: 'busy', queued: 'busy', converting: 'busy', loading: 'busy' };
+  const CLS = { waiting: 'hold', done: 'good', failed: 'bad', rejected: 'bad', ready: '', uploading: 'busy', uploaded: 'busy', checking: 'busy', queued: 'busy', converting: 'busy', loading: 'busy' };
   const screenName = (id) => { const s = S.status && S.status.setup.screens.find((x) => x.id === id); return s ? s.name : '—'; };
   const mb = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : (n / 1048576).toFixed(1) + ' MB';
 
@@ -351,6 +403,7 @@
     if (!box || !box.isConnected) return;
     clear(box);
     const list = [...S.items.values()].sort((a, b) => b.createdAt - a.createdAt);
+    if (els.startAll) els.startAll.hidden = waitingList().length < 2;
     if (!list.length) {
       box.appendChild(h('div.empty-state', IMM.imp('sleep', 76), h('p', 'No uploads yet'), h('p.dim', 'Clients\' files show up here as they send them. Share the link and code above.')));
       return;
@@ -365,6 +418,7 @@
         ? `${it.slot.layerName} · ${it.slot.columnName} · ${it.fit}${it.output ? ' · ' + it.output.label : ''}`
         : it.screen ? `${screenName(it.screen)} · ${it.fit}` : '';
       const actions = h('div.up-actions');
+      if (it.status === 'waiting') actions.append(h('button.btn.sm.primary', { type: 'button', onclick: () => start(it) }, 'Start'));
       if (it.status === 'failed') actions.append(h('button.btn.sm', { type: 'button', onclick: () => act(it, '/retry') }, 'Retry'));
       if (it.status === 'done' || (it.status === 'failed' && it.output)) actions.append(h('button.btn.sm', { type: 'button', onclick: () => act(it, '/reload') }, 'Load again'));
       if (['ready', 'done', 'failed'].includes(it.status) && it.kind) {
@@ -379,7 +433,7 @@
       const p = it.status === 'uploading' ? (it.received / it.size) * 100 : it.status === 'converting' ? it.progress * 100 : null;
       const badge = p !== null ? h('span.up-ring', { style: { '--p': Math.max(2, Math.min(100, p)).toFixed(1) } })
         : it.status === 'done' ? h('span.up-check', { html: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' }) : null;
-      const cls = 'div.up-item' + (it.status === 'done' ? '.done' : '') + (it.status === 'failed' ? '.failed' : '') + (fresh.has(it.id) ? '.fresh' : '');
+      const cls = 'div.up-item' + (it.status === 'waiting' ? '.waiting' : '') + (it.status === 'done' ? '.done' : '') + (it.status === 'failed' ? '.failed' : '') + (fresh.has(it.id) ? '.fresh' : '');
       fresh.delete(it.id);
       box.appendChild(h(cls,
         h('div.up-thumb-wrap', thumb ? h('img.up-thumb', { src: thumb, alt: '', loading: 'lazy' }) : h('div.up-thumb'), badge),
@@ -486,6 +540,7 @@
       event: { name: f.elements.eventName.value, hours: f.elements.hours.value ? Number(f.elements.hours.value) : undefined },
       maxUploadGB: Number(f.elements.maxUploadGB.value), resolume: f.elements.resolume.value.trim(), ffmpeg: f.elements.ffmpeg.value, ffprobe: f.elements.ffprobe.value,
       mediaDir: f.elements.mediaDir.value, yUp: f.elements.yUp.checked,
+      holdMode: f.elements.holdMode.value, holdOverMB: Number(f.elements.holdOverMB.value) || undefined,
     };
     try {
       S.status = await api('/settings', { method: 'PUT', json });

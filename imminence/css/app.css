@@ -9,6 +9,7 @@
         gold filled  = live (clips, columns, the beat)    gold outline = active / chosen
         parchment    = preview / selected                 red          = stop, remove, errors
         teal         = client uploads                     green        = connected / done
+        amber        = waiting for you (a big upload wants your Start)
    3. Built for a dark room: warm near-black (never #000), warm off-white
       text (never #fff), four surface levels, Booth dim for very dark rooms.
    4. Rewards only in rare moments (an upload landing, a saved show): Imp,
@@ -66,6 +67,9 @@
   --up: #5EC2B7;                 /* client uploads */
   --up-soft: rgba(94, 194, 183, .13);
   --up-edge: rgba(94, 194, 183, .45);
+  --hold: #EBAB4E;               /* waiting for you (a big file wants your Start) */
+  --hold-soft: rgba(235, 171, 78, .13);
+  --hold-edge: rgba(235, 171, 78, .5);
 
   /* legacy aliases (kept so older selectors keep working) */
   --panel: var(--surface-1);
@@ -700,3 +704,20 @@ body.locked-out #app { filter: blur(6px); pointer-events: none; }
   .sheet { transition-duration: 1ms; }
   .tab-marker { transition: none; }
 }
+
+/* ------------------------------------------------------------------ big files waiting for your Start */
+.hold-bar { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 12px; background: linear-gradient(180deg, rgba(235, 171, 78, .16), rgba(235, 171, 78, .08)); border-top: 1px solid var(--hold-edge); animation: rise 260ms var(--ease); }
+.hold-icon { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--hold); background: var(--hold-soft); border: 1px solid var(--hold-edge); }
+.hold-icon svg { width: 16px; height: 16px; stroke-width: 2.2; }
+.hold-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 12.5px; line-height: 1.3; }
+.hold-text b { color: var(--hold); font-size: 13.5px; }
+.hold-text span { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hold-bar .btn.sm { min-height: 38px; }
+.hold-bar .btn.primary { margin-bottom: 3px; }
+.pill.hold { color: var(--hold); background: var(--hold-soft); }
+.up-item.waiting { border-color: var(--hold-edge); background: linear-gradient(90deg, var(--hold-soft), var(--surface-2) 60%); }
+.up-item.waiting.fresh { animation: hold-arrive 700ms var(--ease); }
+@keyframes hold-arrive { 0% { box-shadow: 0 0 0 2px var(--hold), 0 0 24px rgba(235, 171, 78, .45); } 100% { box-shadow: none; } }
+.start-all-row { margin-bottom: 10px; }
+.start-all-row .btn { flex: 1; }
+.has-hold #toasts { bottom: calc(var(--tab-h) + var(--safe-b) + 70px); }
