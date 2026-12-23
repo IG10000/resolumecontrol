@@ -323,6 +323,9 @@
     let posScope = null;
     scope.add(params.watch(clip.connected, () => {
       const st = model.clipState(clip);
+      // A quick ring pulse when a clip goes live. It plays after Resolume says the
+      // clip is live, so it never delays the fire itself.
+      if (st >= 3 && !el.classList.contains('live') && el.isConnected) { el.classList.remove('went-live'); void el.offsetWidth; el.classList.add('went-live'); setTimeout(() => el.classList.remove('went-live'), 520); }
       el.classList.toggle('live', st >= 3);
       el.classList.toggle('preview', st === 2 || st === 4);
       refresh();

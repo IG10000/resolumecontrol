@@ -24,11 +24,25 @@
       const t = IMM.tonight.data();
       const mins = t.since ? Math.max(0, Math.round((Date.now() - t.since) / 60000)) : 0;
       const live = mins >= 60 ? `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m` : `${mins}m`;
+      const G = IMM.game;
+      if (G && G.enabled()) {
+        const c = G.career();
+        const r = G.rankFor(c.xp);
+        const st = G.streakOf(c.weeks);
+        const head = h('button.rank-card', { type: 'button', onclick: () => G.openCareer() },
+          G.ring(r.pct, 58, 6),
+          h('div.rank-card-text', h('div.rank-card-name', r.name), h('div.dim.small', `Level ${r.level} · ${c.xp} XP${r.next ? ` · ${r.next.xp - c.xp} to ${r.next.name}` : ''}`)),
+          h('div.rank-card-streak', h('b', String(st.weeks)), h('span', st.weeks === 1 ? 'week' : 'weeks')));
+        s.body.appendChild(head);
+      }
       s.body.appendChild(h('div.tonight',
         h('div.tn', h('div.tn-val', live), h('div.tn-label', 'Live')),
-        h('div.tn', h('div.tn-val.gold', String(t.fired || 0)), h('div.tn-label', 'Clips fired')),
-        h('div.tn', h('div.tn-val.teal', String(t.delivered || 0)), h('div.tn-label', 'Uploads in'))));
-      s.body.appendChild(h('p.hint', 'Starts over after 8 hours without use, so each show gets its own count.'));
+        h('div.tn', h('div.tn-val.live', String(t.fired || 0)), h('div.tn-label', 'Clips fired')),
+        h('div.tn', h('div.tn-val.up', String(t.delivered || 0)), h('div.tn-label', 'Uploads in'))));
+      if (G && G.enabled()) s.body.appendChild(h('div.btn-row',
+        h('button.btn', { type: 'button', onclick: () => G.openCareer() }, 'Badges and streak'),
+        (t.fired || t.delivered || t.cues) ? h('button.btn.primary', { type: 'button', onclick: () => G.endShow() }, 'End show and see recap') : null));
+      s.body.appendChild(h('p.hint', 'A show ends by itself after 8 hours without use. End it yourself to see the recap straight away.'));
       wrap.appendChild(s.card);
     }
 
@@ -68,7 +82,7 @@
       s.body.appendChild(h('div.btn-grid',
         h('button.btn', { type: 'button', onclick: () => run(ops.undo(), (r) => `Undone ${r || ''}`) }, '↶ Undo'),
         h('button.btn', { type: 'button', onclick: () => run(ops.redo(), (r) => `Redone ${r || ''}`) }, '↷ Redo'),
-        h('button.btn.primary', { type: 'button', onclick: () => ops.save().then(() => IMM.celebrate('Show saved', 'proud')).catch((e) => toast(e.message || String(e), 'error', 3500)) }, 'Save'),
+        h('button.btn.primary', { type: 'button', onclick: () => ops.save().then(() => { IMM.celebrate('Show saved', 'proud'); IMM.tonight.bump('saved'); }).catch((e) => toast(e.message || String(e), 'error', 3500)) }, 'Save'),
         !locked && h('button.btn', { type: 'button', onclick: saveAs }, 'Save as…'),
         !locked && h('button.btn', { type: 'button', onclick: openComp }, 'Open…')));
       wrap.appendChild(s.card);
@@ -79,10 +93,10 @@
       const s = ui.section('Danger', 'more.danger', { open: false });
       s.card.classList.add('danger-zone');
       s.body.append(
-        h('p.hint', 'These stop what\'s on screen or throw work away. Each one asks first.'),
+        h('p.hint', 'These stop what\'s on screen or throw work away. Press and hold until the ring fills, then confirm.'),
         h('div.btn-grid',
-          h('button.btn.danger', { type: 'button', onclick: disconnectAll }, 'Disconnect all'),
-          !locked && h('button.btn.danger', { type: 'button', onclick: newComp }, 'New (blank)')),
+          IMM.holdToArm(h('button.btn.danger', { type: 'button' }, 'Hold: Disconnect all'), disconnectAll),
+          !locked && IMM.holdToArm(h('button.btn.danger', { type: 'button' }, 'Hold: New (blank)'), newComp)),
         locked ? h('p.dim.small', 'Performance lock is on, so New is hidden.') : null);
       wrap.appendChild(s.card);
     }
@@ -152,11 +166,13 @@
         opt('Fader feel', 'faderMode', [['relative', 'Relative'], ['absolute', 'Jump']], 'Relative never jumps when you touch a fader. Drag away vertically for fine control. Double-tap resets.'),
         onoff('Clip names in grid', 'showNames'),
         onoff('Inspector follows selection', 'followSelection', 'Selecting in Resolume (or here) switches the Inspect tab.'),
-        onoff('Vibrate on press', 'haptics', 'Android only — iPhones don\'t allow it in browsers.'),
+        onoff('Vibrate on press', 'haptics', 'A tick on fire and cue, a double pulse when something lands. Works on Android; on iPhone it tries a system tick, which may not work in every iOS version.'),
+        onoff('Game layer', 'gameLayer', 'XP, ranks, badges, the weekly streak and the show recap. Never slows a fire. Off hides all of it.'),
+        onoff('Sounds', 'sounds', 'Short chimes for rank-ups, badges and the recap only. Off by default, because the phone sits in a venue.'),
         onoff('BPM beat light', 'beatLed'),
-        onoff('Live glow on the beat', 'liveGlow', 'Live clips breathe gold once per beat.'),
+        onoff('Live glow on the beat', 'liveGlow', 'Live clips breathe once per beat.'),
         onoff('Booth dim', 'boothDim', 'Lowers the whole screen\'s brightness for very dark rooms.'),
-        onoff('Imp', 'mascot', 'The little gold mascot in calm and happy moments. Never shows during errors.'),
+        onoff('Imp', 'mascot', 'The little LED mascot. It cheers rank-ups, badges and the recap, and never shows during errors.'),
         onoff('Confirm destructive actions', 'confirmDanger'),
         onoff('Performance lock', 'perfLock', 'Hides every delete/clear/load action so nothing can be wrecked mid-show. Also toggled by holding the lock in Launch.'),
       );
@@ -184,7 +200,7 @@
 
     wrap.appendChild(h('div.about',
       IMM.lockup(),
-      h('div.dim.small', 'Resolume control surface · v1.0')));
+      h('div.dim.small', 'Resolume control surface · v2.0 Afterglow')));
     root.appendChild(wrap);
   }
 

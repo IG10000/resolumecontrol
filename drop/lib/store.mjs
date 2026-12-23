@@ -60,6 +60,10 @@ export function openStore(dataDir) {
     mapping: {},
     yUp: false,
     colorName: 'Orange',
+    // Big files wait for the VJ to press Start before converting, so the
+    // conversion never takes CPU from Arena at a bad moment.
+    holdMode: 'big',   // 'big' | 'all' | 'off'
+    holdOverMB: 500,
     screenFile: '',
   };
   const config = { ...defaults, ...readJson(files.config, {}) };

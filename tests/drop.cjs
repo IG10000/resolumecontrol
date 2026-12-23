@@ -254,12 +254,75 @@ async function flow(tmp) {
     const lateDone = await waitFor(tokB, late.id, ['done', 'failed'], 30000);
     check(lateDone && lateDone.status === 'done', 'when Resolume is back, the clip goes in');
 
+    // 6b. Big files wait for your Start
+    check(st.holdMode === 'big' && st.holdOverMB === 500, 'by default, files of 500 MB or more wait for your Start');
+    let sh = (await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ holdMode: 'all' }) })).body;
+    check(sh.holdMode === 'all', 'you can make every file wait for your Start');
+    const srcCount = (await sources()).length;
+    const h1 = await upload(tokA, path.join(media, 'poster.png'));
+    await waitFor(tokA, h1.id, ['ready']);
+    await send(tokA, h1.id, '1001', 'fit');
+    const h1w = await waitFor(tokA, h1.id, ['waiting', 'done', 'failed'], 10000);
+    check(h1w && h1w.status === 'waiting', 'a held file waits instead of converting');
+    await sleep(1500);
+    check((await sources()).length === srcCount && (await waitFor(tokA, h1.id, ['waiting'], 500)), 'nothing is converted or loaded into Resolume while it waits');
+    check((await send(tokA, h1.id, '1001', 'fit')).status === 409, 'the client can\'t push it past the wait');
+    sh = (await json(D + '/admin/api/status', { headers: admin })).body;
+    check(sh.queue.waiting === 1, 'your app sees one file waiting');
+    check((await json(D + `/admin/api/items/${h1.id}/start`, { method: 'POST', headers: adminJson, body: '{}' })).status === 200, 'you press Start');
+    const h1d = await waitFor(tokA, h1.id, ['done', 'failed'], 60000);
+    check(h1d && h1d.status === 'done' && (await sources()).length === srcCount + 1, 'after Start, it converts and lands in Resolume');
+    check((await json(D + `/admin/api/items/${h1.id}/start`, { method: 'POST', headers: adminJson, body: '{}' })).status === 409, 'Start on a file that isn\'t waiting is refused');
+    const h2 = await upload(tokA, path.join(media, 'poster.png'));
+    const h3 = await upload(tokB, path.join(media, 'jingle.mp3'));
+    await waitFor(tokA, h2.id, ['ready']); await waitFor(tokB, h3.id, ['ready']);
+    await send(tokA, h2.id, '1002', 'fill'); await send(tokB, h3.id, '1001', 'fit');
+    check(await waitFor(tokA, h2.id, ['waiting'], 10000) && await waitFor(tokB, h3.id, ['waiting'], 10000), 'two files wait together');
+    const sa = (await json(D + '/admin/api/items/start-all', { method: 'POST', headers: adminJson, body: '{}' })).body;
+    check(sa.started === 2, 'Start all starts both');
+    check(await waitFor(tokA, h2.id, ['done'], 60000) && await waitFor(tokB, h3.id, ['done'], 60000), 'both convert, one at a time, and land in Resolume');
+    sh = (await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ holdMode: 'big', holdOverMB: 1 }) })).body;
+    const h4 = await upload(tokA, path.join(media, 'poster.png'));
+    await waitFor(tokA, h4.id, ['ready']);
+    await send(tokA, h4.id, '1001', 'fit');
+    check(await waitFor(tokA, h4.id, ['done'], 60000), 'with "big files only", a file under the size goes straight in');
+    await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ holdOverMB: 500 }) });
+
     // 7. Admin list and code change
     const all = (await json(D + '/admin/api/items', { headers: admin })).body;
     check(all.length >= 8 && all.some((x) => x.client === 'Bolt') && all.some((x) => x.client === 'Acme Events'), 'your page lists every client\'s uploads');
     const st2 = (await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ event: { newCode: true } }) })).body;
     check(st2.event.code !== st.event.code, 'a new event code can be made');
     check((await json(D + '/api/items', { headers: { 'X-Drop-Token': tokA } })).status === 401, 'after a new code, old client sessions stop working');
+
+    // 7b. Labels and meaning search
+    const byName = (n) => all.find((x) => x.name === n);
+    const promo = byName('Promo Video.mp4'), poster = byName('poster.png'), jingle = byName('jingle.mp3');
+    check(all.filter((x) => x.status !== 'rejected').every((x) => Array.isArray(x.labels) && x.labels.length), 'every upload got labels');
+    check(promo && promo.labels.includes('colourful') && promo.labels.includes('landscape') && promo.labels.includes('promo'), `video labels read its pixels and name (${promo && promo.labels.join(', ')})`);
+    check(poster && poster.labels.includes('picture'), `picture labels (${poster && poster.labels.join(', ')})`);
+    check(jingle && jingle.labels.includes('sound') && jingle.labels.includes('jingle'), `sound labels (${jingle && jingle.labels.join(', ')})`);
+    check(promo && promo.clipName && vc.name.value === promo.clipName, 'the app can match labels to the clip by its name in Resolume');
+    check((await json(D + '/admin/api/meaning/status')).status === 401, 'meaning search needs the PIN');
+    let ms = (await json(D + '/admin/api/meaning/status', { headers: admin })).body;
+    check(ms.mode === 'local' && !ms.engine, 'with no engine set up, search runs on the local index');
+    const idx = (await json(D + '/admin/api/meaning/index', { method: 'POST', headers: adminJson, body: JSON.stringify({ docs: [{ key: 'clip-abc1', text: 'Gold Particles. gold, slow, dark' }, { key: 'clip-zz2', text: 'Neon Tunnel' }, { key: '../evil', text: 'x' }, { key: 'clip-big', text: '' }] }) })).body;
+    check(idx && idx.sent === 0, 'clip texts are kept locally (no engine to send to)');
+    let mq = (await json(D + '/admin/api/meaning/query', { method: 'POST', headers: adminJson, body: JSON.stringify({ text: 'gold partcles', topK: 5 }) })).body;
+    check(mq.mode === 'local' && mq.matches[0] && mq.matches[0].id === 'clip-abc1' && !mq.matches.some((m) => m.id === '../evil'), 'clip search by description works, bad keys ignored');
+    mq = (await json(D + '/admin/api/meaning/query', { method: 'POST', headers: adminJson, body: JSON.stringify({ text: 'promo', scope: 'uploads' }) })).body;
+    check(mq.matches[0] && mq.matches[0].id === 'upload-' + promo.id, 'upload search finds the promo video by its labels');
+    const badUrl = await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ meaning: { url: 'http://meaning.example.workers.dev' } }) });
+    check(badUrl.status === 400, 'the meaning engine address must be https');
+    let ss = (await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ meaning: { url: 'https://meaning.example.invalid', uploads: false } }) })).body;
+    check(ss.meaning.url === 'https://meaning.example.invalid' && ss.meaning.hasKey && /^[0-9a-f]{64}$/.test(ss.meaning.pairingCode), 'the helper made its own key and shows only its pairing code (SHA-256)');
+    const cfgFile = JSON.parse(fs.readFileSync(path.join(tmp, 'drop-data', 'drop-config.json'), 'utf8'));
+    check(require('node:crypto').createHash('sha256').update(cfgFile.meaning.key).digest('hex') === ss.meaning.pairingCode && !JSON.stringify(ss).includes(cfgFile.meaning.key), 'the key stays in the settings file and is never sent to the phone');
+    mq = (await json(D + '/admin/api/meaning/query', { method: 'POST', headers: adminJson, body: JSON.stringify({ text: 'gold particles' }) })).body;
+    check(mq.mode === 'local' && mq.matches[0] && mq.matches[0].id === 'clip-abc1', 'engine unreachable: search still answers from the local index');
+    const oldCode = ss.meaning.pairingCode;
+    ss = (await json(D + '/admin/api/settings', { method: 'PUT', headers: adminJson, body: JSON.stringify({ meaning: { url: '', newKey: true } }) })).body;
+    check(!ss.meaning.engine && ss.meaning.pairingCode !== oldCode, 'a new key gives a new pairing code, and the engine can be switched off');
 
     // 8. Pages load
     const page = await (await fetch(D + '/')).text();

@@ -29,6 +29,8 @@ import { openStore, defaultDataDir, randomCode, slug } from './lib/store.mjs';
 import { parseScreenSetup, wholeComposition } from './lib/screens.mjs';
 import { detectFfmpeg, probe, classify, hasRealAlpha, planOutput, convertArgs, proxyArgs, thumbArgs, ffmpegJob } from './lib/media.mjs';
 import { createResolume } from './lib/resolume.mjs';
+import { createMeaning } from './lib/meaning.mjs';
+import { labelUpload, jpegFrame } from './lib/labels.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, 'public');
@@ -50,6 +52,18 @@ if (arg('--pin') && String(arg('--pin')) !== config.adminPin) { config.adminPin 
 const APP = path.resolve(arg('--app', process.env.IMM_APP || path.join(here, '..', 'imminence')));
 
 const resolume = createResolume(() => config.resolume);
+// Meaning search: his own Cloudflare "meaning" Worker when set up, else a local index.
+// The key stays in this computer's settings file, never in the app or the repo.
+if (!config.meaning || typeof config.meaning !== 'object') config.meaning = { url: '', key: '', uploads: false, captions: false };
+// This computer makes its own key for the meaning engine and keeps it here.
+// Only its SHA-256 (the pairing code) ever leaves, to be registered with the engine.
+function ensureMeaningKey() {
+  if (!config.meaning.key) { config.meaning.key = crypto.randomBytes(32).toString('hex'); store.saveConfig(); }
+}
+ensureMeaningKey();
+const pairingCode = () => crypto.createHash('sha256').update(config.meaning.key).digest('hex');
+const meaning = createMeaning({ dataDir: DATA, getConfig: () => config.meaning, log });
+setInterval(() => { meaning.catchUp().catch(() => {}); }, 5 * 60e3).unref();
 let caps = await detectFfmpeg(config.ffmpeg, config.ffprobe);
 
 // ------------------------------------------------------------------ live updates (Server-Sent Events)
@@ -66,7 +80,7 @@ function publicItem(it, admin = false) {
     thumb: it.thumb ? `/files-thumb/${it.id}?v=${it.thumbV || 1}` : null,
     warnings: it.warnings || [],
   };
-  if (admin) { out.file = it.output && it.output.file; out.session = it.session; }
+  if (admin) { out.file = it.output && it.output.file; out.session = it.session; out.labels = it.labels || []; out.caption = it.caption || ''; out.clipName = clipNameFor(it); }
   return out;
 }
 function broadcastItem(it) {
@@ -170,6 +184,7 @@ async function prepare(it) {
   let alpha = false;
   if (media.kind !== 'audio' && media.mayHaveAlpha) alpha = await hasRealAlpha(config.ffmpeg, it.raw, media.kind);
   update(it, { media, alpha });
+  await labelItem(it);
   if (media.kind !== 'audio') {
     const ext = media.kind === 'still' ? '.png' : caps.h264 ? '.mp4' : caps.vp8 ? '.webm' : '';
     if (ext) {
@@ -185,13 +200,34 @@ async function prepare(it) {
   update(it, { status: 'ready', progress: 0 });
 }
 
-function send(it, { screen, fit }) {
+/** Does this file wait for the VJ's Start before converting? */
+function mustHold(it) {
+  if (config.holdMode === 'all') return true;
+  if (config.holdMode === 'off') return false;
+  return it.size >= Math.max(1, Number(config.holdOverMB) || 500) * 1024 * 1024;
+}
+
+/** A client (or you) sends a file to a screen. `start` is true when it's your own action. */
+function send(it, { screen, fit, start = false }) {
   const sc = screenById(screen);
   const map = config.mapping[screen];
   if (!sc || !map) throw Object.assign(new Error('That screen is not available.'), { status: 400 });
   if (!['fit', 'fill', 'stretch'].includes(fit)) fit = 'fit';
-  update(it, { screen, screenName: sc.name, fit, status: 'queued', progress: 0, error: '', warnings: [] });
+  if (!start && mustHold(it)) {
+    update(it, { screen, screenName: sc.name, fit, status: 'waiting', progress: 0, error: '', warnings: [], heldAt: Date.now() });
+    log(`Waiting for your Start: "${it.name}" (${(it.size / 1048576).toFixed(0)} MB) from ${it.client}`);
+    return;
+  }
+  update(it, { screen, screenName: sc.name, fit, status: 'queued', progress: 0, error: '', warnings: [], heldAt: null });
   convertQueue.push(() => convertAndLoad(it));
+}
+
+/** You pressed Start on a waiting file. */
+function startHeld(it) {
+  if (it.status !== 'waiting') return false;
+  send(it, { screen: it.screen, fit: it.fit, start: true });
+  log(`Started by you: "${it.name}"`);
+  return true;
 }
 
 async function convertAndLoad(it) {
@@ -230,9 +266,41 @@ async function convertAndLoad(it) {
   }
 }
 
+/** The name the clip gets in Resolume (the app matches labels to clips by it). */
+function clipNameFor(it) { return `${it.client} · ${path.parse(it.name).name}`.slice(0, 60); }
+
+// ------------------------------------------------------------------ labels for uploads
+// Colours, light, movement, shape and file-name words, made here with FFmpeg.
+// Optional extras, both off until switched on in Upload settings:
+//   captions  a small picture goes to his meaning engine to say what it shows
+//   uploads   the labels go to his meaning engine so search works by meaning
+async function labelItem(it) {
+  if (!it.media || !it.raw || !fs.existsSync(it.raw)) return;
+  try {
+    const L = await labelUpload(config.ffmpeg, it);
+    let labels = L.labels;
+    let caption = it.caption || '';
+    if (config.meaning.captions && it.media.kind !== 'audio' && meaning.mode === 'engine') {
+      try {
+        const d = await meaning.describe(await jpegFrame(config.ffmpeg, it.raw, it.media));
+        if (d) { caption = d.caption; labels = [...new Set([...d.tags.map((t) => t.toLowerCase()), ...labels])].slice(0, 16); }
+      } catch { /* labels without words are fine */ }
+    }
+    if (!items.has(it.id)) return;
+    update(it, { labels, caption });
+    await indexItem(it);
+  } catch (e) { log('labels failed', it.id, e.message); }
+}
+function itemText(it) {
+  return [path.parse(it.name).name.replace(/[_-]+/g, ' '), it.caption, (it.labels || []).join(', '), it.client ? 'from ' + it.client : ''].filter(Boolean).join('. ');
+}
+async function indexItem(it) {
+  await meaning.upsert([{ id: 'upload-' + it.id, text: itemText(it), meta: { kind: 'upload', item: it.id } }], { localOnly: !config.meaning.uploads });
+}
+
 async function loadIntoResolume(it, sc, map, comp) {
   update(it, { status: 'loading', error: '' });
-  const clipName = `${it.client} · ${path.parse(it.name).name}`.slice(0, 60);
+  const clipName = clipNameFor(it);
   for (let attempt = 0; ; attempt++) {
     try {
       const slot = await resolume.load({
@@ -429,12 +497,15 @@ function removeItem(it, { keepOutput = true } = {}) {
   items.delete(it.id);
   for (const f of [it.raw, it.preview, it.thumb]) if (f) fs.rmSync(f, { force: true });
   if (!keepOutput && it.output && it.output.file && it.status !== 'done') fs.rmSync(it.output.file, { force: true });
+  meaning.remove(['upload-' + it.id]).catch(() => {});
   store.saveItems();
   for (const s of streams) if (s.admin || s.session === it.session) sse(s.res, 'removed', { id: it.id });
 }
 
 // Resume preparation for files that finished uploading before a restart.
 for (const it of items.values()) if (it.status === 'uploaded') prepQueue.push(() => prepare(it));
+// Uploads from before labels existed get theirs now, one at a time.
+for (const it of items.values()) if (it.media && !it.labels && it.status !== 'uploaded') prepQueue.push(() => labelItem(it));
 
 // ------------------------------------------------------------------ HTTP helpers
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.mp4': 'video/mp4', '.webm': 'video/webm', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon' };
@@ -489,7 +560,10 @@ function adminStatus() {
     setup: currentScreens(),
     screenFile: config.screenFile,
     candidates: screenFileCandidates(),
-    queue: { converting: convertQueue.size, preparing: prepQueue.size },
+    queue: { converting: convertQueue.size, preparing: prepQueue.size, waiting: [...items.values()].filter((it) => it.status === 'waiting').length },
+    holdMode: config.holdMode,
+    holdOverMB: config.holdOverMB,
+    meaning: { url: config.meaning.url || '', hasKey: !!config.meaning.key, pairingCode: pairingCode(), uploads: !!config.meaning.uploads, captions: !!config.meaning.captions, ...meaning.status() },
   };
 }
 
@@ -604,10 +678,27 @@ const server = http.createServer(async (req, res) => {
         if (Number.isFinite(b.maxUploadGB) && b.maxUploadGB > 0) config.maxUploadGB = Math.min(500, b.maxUploadGB);
         if (typeof b.resolume === 'string' && /^[\w.-]+:\d+$/.test(b.resolume)) config.resolume = b.resolume;
         if (typeof b.yUp === 'boolean') config.yUp = b.yUp;
+        if (['big', 'all', 'off'].includes(b.holdMode)) config.holdMode = b.holdMode;
+        if (Number.isFinite(b.holdOverMB) && b.holdOverMB >= 1) config.holdOverMB = Math.min(500000, Math.round(b.holdOverMB));
         if (typeof b.ffmpeg === 'string' && b.ffmpeg.trim()) config.ffmpeg = b.ffmpeg.trim();
         if (typeof b.ffprobe === 'string' && b.ffprobe.trim()) config.ffprobe = b.ffprobe.trim();
         if (typeof b.mediaDir === 'string' && b.mediaDir.trim()) { fs.mkdirSync(b.mediaDir.trim(), { recursive: true }); config.mediaDir = b.mediaDir.trim(); }
         if (b.ffmpeg || b.ffprobe) caps = await detectFfmpeg(config.ffmpeg, config.ffprobe);
+        if (b.meaning && typeof b.meaning === 'object') {
+          const m = b.meaning;
+          if (typeof m.url === 'string') {
+            const u = m.url.trim().replace(/\/+$/, '');
+            if (u && !/^https:\/\/[\w.-]+(:\d+)?(\/[\w./-]*)?$/.test(u)) return fail(res, 400, 'The meaning engine address must start with https://');
+            config.meaning.url = u;
+          }
+          // A new key means a new pairing code; the old one stops working once it's revoked.
+          if (m.newKey === true) { config.meaning.key = ''; ensureMeaningKey(); }
+          const wasUploads = !!config.meaning.uploads;
+          if (typeof m.uploads === 'boolean') config.meaning.uploads = m.uploads;
+          if (typeof m.captions === 'boolean') config.meaning.captions = m.captions;
+          if (wasUploads !== !!config.meaning.uploads) for (const it of items.values()) if (it.labels) indexItem(it).catch(() => {});
+          meaning.catchUp().catch(() => {});
+        }
         store.saveConfig();
         await refreshResolume();
         return json(res, 200, adminStatus());
@@ -647,16 +738,42 @@ const server = http.createServer(async (req, res) => {
         store.setScreens(null); config.screenFile = ''; store.saveConfig();
         return json(res, 200, adminStatus());
       }
-      const im = route.match(/^\/items\/([\w-]+)(\/retry|\/reload|\/send)?$/);
+      if (route === '/items/start-all' && req.method === 'POST') {
+        let n = 0;
+        for (const it of [...items.values()].sort((a, b) => (a.heldAt || 0) - (b.heldAt || 0))) if (startHeld(it)) n++;
+        return json(res, 200, { started: n });
+      }
+      // ---- meaning search (clips from the app, uploads from here)
+      if (route === '/meaning/status') { if (meaning.mode === 'engine') await meaning.usage(); return json(res, 200, meaning.status()); }
+      if (route === '/meaning/index' && req.method === 'POST') {
+        const b = await body(req, 4 * 1024 * 1024);
+        const docs = (Array.isArray(b.docs) ? b.docs : []).slice(0, 3000)
+          .filter((d) => d && /^clip-[a-z0-9]{1,16}$/.test(String(d.key)) && typeof d.text === 'string' && d.text.trim())
+          .map((d) => ({ id: d.key, text: d.text.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 400), meta: { kind: 'clip' } }));
+        return json(res, 200, await meaning.upsert(docs));
+      }
+      if (route === '/meaning/query' && req.method === 'POST') {
+        const b = await body(req);
+        const text = String(b.text || '').trim().slice(0, 300);
+        if (!text) return json(res, 200, { mode: meaning.mode, matches: [] });
+        const prefix = b.scope === 'uploads' ? 'upload-' : 'clip-';
+        const r = await meaning.query(text, Math.max(1, Math.min(20, Number(b.topK) || 8)), { prefix });
+        return json(res, 200, r);
+      }
+      const im = route.match(/^\/items\/([\w-]+)(\/retry|\/reload|\/send|\/start)?$/);
       if (im) {
         const it = items.get(im[1]);
         if (!it) return fail(res, 404, 'Not found');
         if (req.method === 'DELETE') { removeItem(it, { keepOutput: true }); return json(res, 200, { ok: true }); }
+        if (im[2] === '/start') {
+          if (!startHeld(it)) return fail(res, 409, 'This file is not waiting for a start.');
+          return json(res, 200, publicItem(it, true));
+        }
         if (im[2] === '/retry') {
           if (it.status === 'rejected' || it.status === 'uploading') return fail(res, 409, 'Nothing to retry.');
           if (!it.media) { prepQueue.push(() => prepare(it)); return json(res, 200, publicItem(it, true)); }
           if (!it.screen) { update(it, { status: 'ready', error: '' }); return json(res, 200, publicItem(it, true)); }
-          send(it, { screen: it.screen, fit: it.fit });
+          send(it, { screen: it.screen, fit: it.fit, start: true });
           return json(res, 200, publicItem(it, true));
         }
         if (im[2] === '/reload') {
@@ -670,7 +787,7 @@ const server = http.createServer(async (req, res) => {
           const b = await body(req);
           if (!it.media || !fs.existsSync(it.raw)) return fail(res, 409, 'The original upload is gone, so it can\'t be converted again.');
           if (!screenById(b.screen) || !config.mapping[b.screen]) return fail(res, 400, 'Map that screen to a layer first.');
-          send(it, { screen: b.screen, fit: b.fit || it.fit });
+          send(it, { screen: b.screen, fit: b.fit || it.fit, start: true });
           return json(res, 200, publicItem(it, true));
         }
       }

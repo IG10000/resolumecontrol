@@ -95,7 +95,9 @@
     beatLed: true,
     boothDim: false,         // lowers the whole screen's brightness for dark rooms
     mascot: true,            // Imp, the Imminence mascot, in calm and happy moments
-    liveGlow: true,          // live clips breathe gold on the beat
+    liveGlow: true,          // live clips breathe on the beat
+    gameLayer: true,         // show XP, ranks, badges, the weekly streak and the recap
+    sounds: false,           // short chimes for rank-ups, badges and the recap (off: the phone sits in a venue)
   };
   const settings = Object.assign({}, DEFAULTS, store.get('settings', {}));
   const settingsBus = new Emitter();
@@ -108,9 +110,32 @@
   };
 
   // ---------------------------------------------------------------- feedback
-  function haptic(ms = 8) {
+  // One pattern per meaning (Apple HIG): a tick for fire and cue, a double
+  // pulse for success, a long buzz only for danger and a new big file.
+  const HAPTICS = { tick: 7, fire: 6, success: [12, 70, 18], warn: [26, 60, 26], danger: 42, select: 5 };
+  let iosSwitch = null;
+  function haptic(kind = 8) {
     if (!settings.haptics) return;
-    try { if (navigator.vibrate) navigator.vibrate(ms); } catch { /* ignore */ }
+    const pat = typeof kind === 'string' ? HAPTICS[kind] || 8 : kind;
+    try {
+      if (navigator.vibrate) { navigator.vibrate(pat); return; }
+      // iPhone Safari has no Vibration API. Toggling a hidden native switch makes
+      // iOS play its own tick. Not an official API, so it may stop working; it fails silently.
+      if (!iosSwitch && /iP(hone|ad|od)/.test(navigator.userAgent || '')) {
+        const id = 'imm-haptic-switch';
+        const input = document.createElement('input');
+        input.type = 'checkbox'; input.id = id; input.setAttribute('switch', '');
+        const label = document.createElement('label');
+        label.htmlFor = id; label.className = 'haptic-switch'; label.setAttribute('aria-hidden', 'true');
+        label.appendChild(input);
+        document.body.appendChild(label);
+        iosSwitch = label;
+      }
+      if (iosSwitch) {
+        const n = Array.isArray(pat) ? Math.ceil(pat.length / 2) : 1;
+        for (let i = 0; i < n; i++) setTimeout(() => iosSwitch.click(), i * 90);
+      }
+    } catch { /* ignore */ }
   }
 
   let toastSeq = 0;
@@ -373,9 +398,28 @@
     const t = h('div.toast.ok.cheer', face, h('span', text));
     root.appendChild(t);
     requestAnimationFrame(() => t.classList.add('in'));
-    haptic(12);
+    haptic('success');
     setTimeout(() => { t.classList.remove('in'); setTimeout(() => t.remove(), 300); }, 2600);
   }
 
-  Object.assign(IMM, { imp, tonight, celebrate, lockup, h, clear, Emitter, Scope, store, haptic, toast, sheet, menu, confirmDialog, promptDialog, press, humanize, fmtNum, fmtTime, debounce, rafThrottle, clamp, toFileUrl });
+  /** Press and hold to arm a dangerous button: a ring fills over `ms`, then fn runs.
+      Letting go early cancels. Keeps one-tap mistakes off Disconnect all and New. */
+  function holdToArm(btn, fn, ms = 600) {
+    btn.classList.add('hold-arm');
+    btn.style.setProperty('--hold-ms', ms + 'ms');
+    let t = 0;
+    const cancel = () => { clearTimeout(t); btn.classList.remove('arming'); };
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button > 0) return;
+      btn.classList.add('arming');
+      haptic('select');
+      t = setTimeout(() => { btn.classList.remove('arming'); haptic('danger'); fn(); }, ms);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => btn.addEventListener(ev, cancel));
+    btn.addEventListener('click', (e) => e.preventDefault());
+    btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } });
+    return btn;
+  }
+
+  Object.assign(IMM, { holdToArm, imp, tonight, celebrate, lockup, h, clear, Emitter, Scope, store, haptic, toast, sheet, menu, confirmDialog, promptDialog, press, humanize, fmtNum, fmtTime, debounce, rafThrottle, clamp, toFileUrl });
 })();

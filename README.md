@@ -18,7 +18,43 @@ clips that start in Resolume light up on the phone, faders move by themselves, B
 | **Inspect** | Everything about the selected clip, layer, group or the composition. Clip transport (scrub position, direction, play mode, speed, BPM sync). Trigger style, target, beat snap. Video (opacity, size, blend, RGBA channels, generator settings). Audio. **Effect chains**: every parameter of every effect, bypass, move up/down, rename, remove. Dashboard dials. Transitions. Autopilot. Media info. It follows whatever you select in Resolume. |
 | **Library** | Every effect and source/generator installed in your Resolume, with presets, search and ★ favourites. Tap to add an effect to a clip, layer, group or composition, or to load a source into a clip. **Files**: load any media file by path, with a recent-files list. |
 | **Uploads** | Client uploads (needs the helper): the link and event code for clients, every upload with its progress, which screen and layer it went to, Retry / Load again / Send to, the screen map and upload settings. |
-| **More** | **Tonight** tally, live **output preview** (on Resolume versions that support snapshots). Undo / redo, save, save as, open, new composition. Add layers, columns, decks and groups. Deck manager. App settings. Connection info. |
+| **More** | **Tonight**: your rank, streak, time live, clips fired, uploads in, and End show for the recap. Badges and streak sheet. Live **output preview** (on Resolume versions that support snapshots). Undo / redo, save, save as, open, new composition. Add layers, columns, decks and groups. Deck manager. App settings. Connection info. |
+
+### Cue bar: type or say what to do
+
+Tap **Cue** in Launch (or press `/` on a keyboard) and type what you want, the way you'd say it:
+
+| You type or say | What happens |
+|---|---|
+| `logo loop on layer 2, fade in` | fires the clip called Logo Loop on layer 2 with a 2 s fade |
+| `bring up the tunnel slowly` | fires Neon Tunnel with a 4 s fade (`quick` = 1 s, `over 5 seconds` = 5 s) |
+| `hit the strobe` / `cut to city night` | fires it with no fade |
+| `fade out layer 3` / `fade out the tunnel` | fades that layer down, then clears it and puts its level back |
+| `stop layer 1` / `stop smoke logo` | stops that layer |
+| `column 4` / `go chorus` | fires a column by number or name |
+| `next on layer 2` | fires the next clip on that layer |
+| `layer 2 50%`, `layer 3 opacity 20%`, `master 80` | sets a level (add `over 3 seconds` to fade it) |
+| `solo layer 4`, `bypass layer 3`, `bpm 128` | what they say |
+| `stop all` | STOP ALL, after a second tap |
+| `slow gold particles` | not a cue, so it **searches** your clips and lists them with Fire and Find |
+
+The line under the box always says what will happen before you press **Go**. Fades work two ways: if
+something is already playing on that layer, Resolume crossfades (the layer's transition time is set for that
+one cue and put back after); on an empty layer the layer's master rises from 0.
+
+All of this is plain rules running on the phone, so it works with **no internet**. Clip names are matched by
+their words, small typos are fine, and a clip with no name is matched by its file name. When two clips have the
+same name, it lists both so you pick.
+
+**Speaking:** phones only let a web page use the microphone on secure (https) pages, and at the venue the app runs on
+plain http, so use the **mic on your phone's keyboard** to dictate into the box. Where the page's own mic works,
+clear cues fire straight away and anything unsure waits for Go.
+
+**Search by meaning** (optional): through the Imminence helper, clips are also searched by meaning using your own
+Cloudflare meaning engine, so a description that shares no word with a clip's name can still find it. The helper
+makes its own key; you pair it once by sending Claude the pairing code from Upload settings. Without it,
+or when it's offline or out of free allowance for the day, search uses a local index on the Resolume computer
+(words and close spellings). See [drop/README.md](drop/README.md#labels-and-meaning-search).
 
 Every parameter also has hidden extras:
 
@@ -43,16 +79,36 @@ column on the layer for the screen they picked. Setup and test steps are in
 The setup below (copying the folder into Resolume's own webserver) still works
 for show control on its own.
 
-## Design: Stagelight
+## Design: Afterglow (v2)
 
 The look follows one set of rules, written at the top of `imminence/css/app.css`:
-instant feedback on every tap, gold only for what's live, red only for danger,
-teal for client uploads, a warm dark palette for dark rooms (plus **Booth dim**),
-short ease-out motion, and **Imp**, the Imminence mascot, only in calm or happy
-moments. More holds a **Tonight** tally (time live, clips fired, uploads in) and
-a separate **Danger** area.
+firing stays instant, and each saturated colour on a blue-black base means one
+thing: **lime** = live and the main action, **cyan** = selected, **gold** =
+rewards and Imp, **violet** = client uploads, **amber** = waiting for your Start,
+**red** = danger only, **mint** = connected. Bigger, chunkier buttons, springy
+panels, a ring pulse when a clip goes live, and **Booth dim** for very dark rooms.
 
-To see every screen without Resolume: `node dev/build-demo.mjs`, then open
+The **game layer** (`imminence/js/05-game.js`) adds:
+
+- a **show ring** in the header: your level, filling toward the next rank
+  (Opener, Warm-up, Resident, Headliner, Main stage, Festival, Legend)
+- **XP** for what you already do: firing (at most once every 2 seconds, so speed
+  never pays), firing on the beat, cues, client files landing, starting waiting
+  files, time live, saving
+- **badges** (12), a **weekly show streak** (one quiet week is covered after four
+  shows), a **beat combo** chip, and an **end-of-show recap** (More > Tonight >
+  End show and see recap)
+- on Launch, Mix and Inspect, rewards are a small chip; the full celebration waits
+  until you open More, Uploads or the ring
+- **Disconnect all** and **New** now need a press and hold, then confirm
+- the PIN screen has a big keypad; client files show four steps and a small
+  celebration when they reach you
+- settings: **Game layer** on/off, **Sounds** (off by default), **Vibrate on press**
+
+The research behind it is in the doc "Imminence app glow-up research".
+
+To see every screen without Resolume, current look beside new look:
+`node dev/build-demo.mjs dev/demo/out --current=<git ref>`, then open
 `dev/demo/out/index.html`.
 
 ## Setup (Resolume 7.23)
@@ -109,19 +165,20 @@ You can open it on several phones and tablets at the same time.
 
 ## Branding & design
 
-The look follows the Imminence identity: the official gold wordmark (embedded as vector artwork, so it stays sharp
-at any size), metallic gold on warm near-black, and brown for structure such as layer groups. Brand tokens are at the top
-of `imminence/css/app.css`:
+The Imminence gold wordmark (embedded as vector artwork) stays, and its gold is now the reward colour.
+Tokens are at the top of `imminence/css/app.css` (the old `--gold-*` names now hold the lime live colour,
+so every rule follows):
 
 ```css
---gold-1: #F7E8A8;  --gold-2: #E3C25F;  --gold: #C99B2E;  --gold-4: #A8801F;   /* wordmark gradient */
---bg: #0B0A08;      --surface-1: #14120F;                                       /* backdrop darks   */
---brown-2: #2E2214; --brown-4: #6B4E27;                                         /* groups, fills    */
+--gold-2: #C6FF3D;  /* live + main action (lime) */   --sel: #4DD8FF;  /* selected (cyan) */
+--xp: #FFC93C;      /* rewards, Imp (gold) */         --up: #A68BFF;   /* client uploads (violet) */
+--hold: #FFA53D;    /* waiting for your Start */      --danger: #FF4F64;
+--bg: #0A0A12;      --surface-1: #12121D;             /* blue-black ink */
 ```
 
 Design rules the interface sticks to:
 
-- **One accent, one meaning.** Gold means *live*, *active* or *the main action* (TAP, Trigger). Red means *stop / remove / bypassed*. Nothing else competes, so a live clip is always the brightest thing on screen.
+- **One colour, one meaning.** Lime means *live* or *the main action* (TAP, Trigger), gold means *reward*, red means *stop / remove / bypassed*. A live clip is always the brightest thing on screen.
 - **Big, reachable targets.** Controls are 44 px or larger (36 px in the dense clip grid), and the things you hit most (tabs, TAP, clips) sit where a thumb lands.
 - **Less on screen at once.** Rarely used actions live behind a long-press; the clip tools stay hidden until Resolume is connected.
 - **Familiar patterns.** A standard phone tab bar, bottom sheets, segmented controls and switches that behave like the ones on your phone.
@@ -150,6 +207,10 @@ cd dev
 npm install
 npm run mock          # → http://localhost:8080/imminence/
 npm test              # end-to-end tests in a phone-sized browser (needs Playwright)
+node ../tests/cues.cjs            # cue parser and clip search (no browser needed)
+node ../tests/cues-dom.cjs        # the cue bar against the mock, in jsdom (npm i jsdom)
+node ../tests/game-dom.cjs        # XP, ranks, badges, streak, recap and the safety rules, in jsdom
+node ../tests/labels-meaning.cjs  # upload labels (needs FFmpeg) and the meaning search client
 ```
 
 The tests drive the real UI and check Resolume's state through the REST API. They cover:

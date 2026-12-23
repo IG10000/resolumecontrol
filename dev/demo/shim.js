@@ -34,6 +34,23 @@
     void ok;
   }
   if (q.get('tab')) localStorage.setItem('imm.tab', JSON.stringify(q.get('tab')));
+  // The game layer's sample history: a Headliner on a 7-week run, mid-show.
+  // ?game=career opens the rank sheet, ?game=recap the show recap, ?game=rankup a rank-up moment.
+  {
+    const DAY = 864e5, t = Date.now();
+    const wk = (n) => { const d = new Date(t - n * 7 * DAY); const day = (d.getDay() + 6) % 7; d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - day); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    const badges = { first_light: t - 40 * DAY, fifty: t - 30 * DAY, client_hero: t - 20 * DAY, on_the_one: t - 9 * DAY, safe_hands: t - 6 * DAY, your_call: t - 2 * 3600e3 };
+    localStorage.setItem('imm.career', JSON.stringify({ xp: 1980, shows: 23, badges, weeks: [wk(6), wk(5), wk(4), wk(3), wk(2), wk(1), wk(0)], best: { fired: 141, combo: 7, mins: 290 },
+      last: { at: t - 3 * DAY, mins: 262, fired: 118, delivered: 4, cues: 9, started: 1, bestCombo: 6, xp: 312, top: { name: 'Gold dust tunnel', n: 14 }, badges: ['on_the_one'], rank: 'Headliner', totalXp: 1668 } }));
+    localStorage.setItem('imm.tonight', JSON.stringify({ fired: 64, delivered: 2, cues: 5, started: 1, since: t - 128 * 60e3, last: t - 20e3, xp: 196, combo: 3, bestCombo: 5, clips: { 'Gold dust tunnel': 9, 'Lagos skyline': 7, 'Confetti burst': 5 }, badges: ['your_call'], halfHours: 4, lastFireXp: 0, counted: true }));
+    const g = q.get('game');
+    if (g) addEventListener('load', () => setTimeout(() => {
+      const G = window.IMM && window.IMM.game; if (!G) return;
+      if (g === 'career') G.openCareer();
+      if (g === 'recap') { const c = G.career(); G.openRecap(Object.assign({}, c.last, { badges: ['on_the_one', 'your_call'] })); }
+      if (g === 'rankup') { localStorage.setItem('imm.career', JSON.stringify(Object.assign(G.career(), { xp: 2492 }))); window.IMM.app.show('more'); setTimeout(() => window.IMM.tonight.bump('saved'), 50); }
+    }, 700));
+  }
   sessionStorage.setItem('drop.pin', '424242');
   if (q.get('client') === 'app') { localStorage.setItem('drop.token', 'demo'); localStorage.setItem('drop.name', 'Acme Events'); }
   window.IMM_VIA_HELPER = true;
@@ -132,7 +149,17 @@
       }
       if (r === '/mapping' && method === 'PUT') { H.status.mapping = body.mapping; return reply(200, H.status); }
       if (r.startsWith('/screens')) return reply(200, H.status);
+      if (r === '/items/start-all') {
+        const w = H.items.filter((x) => x.status === 'waiting');
+        for (const it of w) { it.status = 'queued'; for (const src of sources) src.fire('item', it); }
+        return reply(200, { started: w.length });
+      }
       const im = r.match(/^\/items\/([\w-]+)(\/\w+)?$/);
+      if (im && im[2] === '/start') {
+        const it = H.items.find((x) => x.id === im[1]);
+        if (it) { it.status = 'converting'; it.progress = 0.05; for (const src of sources) src.fire('item', it); }
+        return reply(200, it || {});
+      }
       if (im) {
         if (method === 'DELETE') { H.items = H.items.filter((x) => x.id !== im[1]); emitAdmin('removed', { id: im[1] }); }
         return reply(200, { ok: true });

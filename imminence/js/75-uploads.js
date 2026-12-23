@@ -56,19 +56,40 @@
     const input = h('input.input.pin-input#vj-pin', { type: 'password', inputmode: 'numeric', autocomplete: 'current-password', maxlength: '12', placeholder: 'PIN', 'aria-label': 'PIN' });
     const err = h('div.login-err', msg || '');
     const btn = h('button.btn.primary.wide', { type: 'submit' }, 'Open');
+    // Big keypad: easy to hit one-handed in the dark. The PIN box stays for a keyboard or a password manager.
+    const dots = h('div.pin-dots', { 'aria-hidden': 'true' });
+    const paintDots = () => {
+      const n = Math.max(4, input.value.length);
+      dots.replaceChildren(...Array.from({ length: Math.min(12, n) }, (_, i) => h('span' + (i < input.value.length ? '.on' : ''))));
+    };
+    input.addEventListener('input', paintDots);
+    const key = (label, fn, cls = '') => h('button.pin-key' + cls, { type: 'button', 'aria-label': label === '⌫' ? 'Delete' : label, onclick: () => { fn(); haptic('tick'); paintDots(); } }, label);
+    const pad = h('div.pin-pad',
+      ...'123456789'.split('').map((d) => key(d, () => { if (input.value.length < 12) input.value += d; })),
+      key('⌫', () => { input.value = input.value.slice(0, -1); }, '.ghost'),
+      key('0', () => { if (input.value.length < 12) input.value += '0'; }),
+      h('button.pin-key.go', { type: 'submit', 'aria-label': 'Open' }, '→'));
+    paintDots();
     const form = h('form.login-card', IMM.imp('wake', 84), IMM.lockup('login-lockup'),
       h('div.login-title', 'Your VJ app'),
       h('p.hint', 'Enter the PIN shown in the Imminence window on the Resolume computer. This phone stays logged in for 30 days.'),
-      input, err, btn);
+      dots, input, err, pad, btn);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       btn.disabled = true;
       try {
         const r = await fetch('/vj/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: input.value.trim() }), credentials: 'same-origin' });
         const j = await r.json().catch(() => ({}));
-        if (!r.ok) { err.textContent = j.error || 'That didn\'t work.'; input.select(); return; }
+        if (!r.ok) {
+          err.textContent = j.error || 'That didn\'t work.';
+          form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake');
+          haptic('warn'); input.value = ''; paintDots(); return;
+        }
+        form.classList.add('unlocked');
+        const face = form.querySelector('.imp'); if (face) face.classList.replace('wake', 'happy');
+        haptic('success');
+        await new Promise((res) => setTimeout(res, 380));
         hideLogin();
-        haptic(15);
         loggedIn();
         conn.reconnectNow();
       } catch { err.textContent = 'The Imminence helper isn\'t answering. Is its window open on the Resolume computer?'; }
@@ -155,6 +176,7 @@
         fresh.add(it.id);
       }
       if (!prev && it.status === 'uploading') toast(`${it.client} is sending ${it.name}`, 'info', 2200);
+      if (it.status === 'waiting' && (!prev || prev.status !== 'waiting')) { haptic([20, 60, 20]); fresh.add(it.id); }
       itemsChanged();
     });
     es.addEventListener('removed', (e) => { S.items.delete(JSON.parse(e.data).id); itemsChanged(); });
@@ -169,8 +191,10 @@
   // ------------------------------------------------------------ tab badge
   const BUSY = new Set(['uploading', 'uploaded', 'checking', 'queued', 'converting', 'loading']);
   function itemsChanged() {
+    if (IMM.cueMeaningSync) IMM.cueMeaningSync();
     let busy = 0, failed = 0;
-    for (const it of S.items.values()) { if (BUSY.has(it.status)) busy++; if (it.status === 'failed') failed++; }
+    for (const it of S.items.values()) { if (BUSY.has(it.status) || it.status === 'waiting') busy++; if (it.status === 'failed') failed++; }
+    renderHoldBar();
     if (tabBtn) {
       let b = tabBtn.querySelector('.tab-badge');
       const n = busy + failed;
@@ -182,6 +206,45 @@
       }
     }
     if (S.visible) renderItems();
+  }
+
+  // ------------------------------------------------------------ big files waiting for your Start
+  // A bar above the tabs, on every tab, while any file waits. Converting a big
+  // file takes CPU from Arena, so it starts only when you press Start.
+  const holdBar = h('div.hold-bar', { hidden: true, role: 'status', 'aria-live': 'polite' });
+  const appEl = document.getElementById('app');
+  const tabbarEl = document.getElementById('tabbar');
+  if (appEl && tabbarEl) appEl.insertBefore(holdBar, tabbarEl);
+  const waitingList = () => [...S.items.values()].filter((it) => it.status === 'waiting').sort((a, b) => (a.heldAt || a.createdAt) - (b.heldAt || b.createdAt));
+  let holdSig = '';
+  function renderHoldBar() {
+    const list = S.mode === 'ready' ? waitingList() : [];
+    const sig = list.map((x) => x.id).join();
+    if (sig === holdSig) return;
+    holdSig = sig;
+    holdBar.hidden = !list.length;
+    document.body.classList.toggle('has-hold', list.length > 0);
+    clear(holdBar);
+    if (!list.length) return;
+    const first = list[0];
+    const text = list.length === 1
+      ? h('div.hold-text', h('b', 'Big file waiting'), h('span', `${first.name} · ${mb(first.size)} · ${first.client}`))
+      : h('div.hold-text', h('b', `${list.length} files waiting`), h('span', `${mb(list.reduce((n, x) => n + x.size, 0))} in all · they convert one at a time`));
+    holdBar.append(
+      h('span.hold-icon', { html: '<svg viewBox="0 0 24 24"><path d="M12 4v10M7.5 9.5 12 14l4.5-4.5"/><path d="M5 19h14"/></svg>' }),
+      text,
+      list.length === 1
+        ? h('button.btn.sm.primary', { type: 'button', onclick: () => start(first) }, 'Start')
+        : h('button.btn.sm.primary', { type: 'button', onclick: startAll }, 'Start all'),
+      h('button.btn.sm.ghost', { type: 'button', onclick: () => IMM.app.show('uploads') }, 'See'));
+  }
+  async function start(it) {
+    try { await api(`/items/${it.id}/start`, { method: 'POST', json: {} }); haptic('success'); if (IMM.tonight) IMM.tonight.bump('started'); toast(`Converting ${it.name}`, 'ok', 1600); }
+    catch (e) { toast(e.message, 'error', 3500); }
+  }
+  async function startAll() {
+    try { const r = await api('/items/start-all', { method: 'POST', json: {} }); haptic('success'); if (IMM.tonight && r.started) IMM.tonight.bump('started', r.started); toast(`${r.started} file${r.started === 1 ? '' : 's'} will convert one at a time`, 'ok', 2000); }
+    catch (e) { toast(e.message, 'error', 3500); }
   }
 
   // ------------------------------------------------------------ view
@@ -238,10 +301,41 @@
 
   function uploadsCard() {
     const s = ui.section('Uploads', 'up.list');
+    els.startAll = h('div.btn-row.tight.start-all-row', { hidden: true }, h('button.btn.primary', { type: 'button', onclick: startAll }, 'Start all waiting files'));
+    els.find = h('input.input.search.up-find', { type: 'search', placeholder: 'Find an upload: gold, logo, portrait…', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Find an upload' });
+    els.find.value = S.query || '';
+    els.find.addEventListener('input', IMM.debounce(() => { S.query = els.find.value.trim(); findUploads(); }, 160));
     s.body.append(
+      els.startAll,
       h('div.notice.warn', h('b', 'Never fire the UPLOADS column header. '), 'Fire uploaded clips one at a time. Empty cells in that column can stop what\'s playing on those layers.'),
+      els.find,
       els.items = h('div.up-list'));
     return s.card;
+  }
+
+  // ------------------------------------------------------------ finding uploads by their labels
+  // Words first (on the phone, no internet needed), then the helper's meaning search.
+  S.query = '';
+  S.found = null; // null = show all, else Map id -> how it matched
+  let findSeq = 0;
+  async function findUploads() {
+    const q = S.query;
+    const mySeq = ++findSeq;
+    if (!q) { S.found = null; renderItems(); return; }
+    const docs = [...S.items.values()].map((it) => ({ key: it.id, name: it.name, file: '', labels: [...(it.labels || []), it.client || '', it.caption || ''], layerName: it.slot ? it.slot.layerName : '' }));
+    const hits = IMM.cueParse ? IMM.cueParse.search(q, docs, 50) : [];
+    S.found = new Map(hits.map((x) => [x.doc.key, 'words']));
+    renderItems();
+    try {
+      const r = await fetch('/admin/api/meaning/query', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: q, topK: 12, scope: 'uploads' }) });
+      const j = await r.json();
+      if (mySeq !== findSeq || !r.ok) return;
+      for (const m of j.matches || []) {
+        const id = String(m.id).replace(/^upload-/, '');
+        if (S.items.has(id) && !S.found.has(id)) S.found.set(id, j.mode === 'engine' ? 'meaning' : 'close');
+      }
+      renderItems();
+    } catch { /* words only */ }
   }
 
   function screensCard() {
@@ -281,7 +375,20 @@
       f('FFmpeg program', 'ffmpeg', { placeholder: 'ffmpeg' }),
       f('FFprobe program', 'ffprobe', { placeholder: 'ffprobe' }),
       f('Folder for converted clips', 'mediaDir'),
+      h('label.field', h('span', 'Files that wait for your Start'),
+        h('select.select', { name: 'holdMode' },
+          h('option', { value: 'big' }, 'Big files only'),
+          h('option', { value: 'all' }, 'Every file'),
+          h('option', { value: 'off' }, 'None: convert straight away'))),
+      f('Big means this size or more (MB)', 'holdOverMB', { type: 'number', min: '1', max: '500000', placeholder: '500' }),
       h('label.check', h('input', { type: 'checkbox', name: 'yUp' }), h('span', 'Flip up and down when placing clips (only if test 3 put a clip in the wrong place vertically)')),
+      h('div.cue-sub', 'Meaning search (optional)'),
+      els.meaningState = h('p.hint.small'),
+      f('Meaning engine address', 'meaningUrl', { placeholder: 'https://meaning.<you>.workers.dev', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false' }),
+      h('div.small.dim', 'Pairing code (send it to Claude once; it isn\'t a password)'),
+      h('div.url-row', els.pairCode = h('div.url-box.pair-code'), h('button.btn.sm', { type: 'button', onclick: () => copyText(els.pairCode.textContent, 'Pairing code copied') }, 'Copy')),
+      h('label.check', h('input', { type: 'checkbox', name: 'meaningUploads' }), h('span', 'Search uploads by meaning too (sends each upload\'s file name and labels to your meaning engine)')),
+      h('label.check', h('input', { type: 'checkbox', name: 'meaningCaptions' }), h('span', 'Describe what each upload shows (sends one small still of each client file to your meaning engine)')),
       h('div.btn-row', h('button.btn.primary', { type: 'submit' }, 'Save settings'), els.setSaved = h('span.dim.small')));
     form.addEventListener('input', () => { form.dataset.touched = '1'; els.setSaved.textContent = 'Not saved'; });
     form.addEventListener('submit', saveSettings);
@@ -321,7 +428,7 @@
       h('span', 'Resolume'), h('b', r && r.ok ? `${p.name || 'Resolume'} ${[p.major, p.minor, p.micro].filter((x) => x != null).join('.')} · ${r.comp.width}×${r.comp.height}, ${r.comp.layers.length} layers` : `Not reachable at ${st.resolumeHost}`),
       h('span', 'FFmpeg'), h('b', f.ok ? `${f.version} · ${f.dxv ? 'videos become DXV' : 'no DXV, videos become HAP'}` : (f.error || 'Missing')),
       h('span', 'Free space'), h('b', `${st.freeGB} GB`),
-      h('span', 'Queue'), h('b', `${(st.queue && st.queue.converting) || 0} converting · ${(st.queue && st.queue.preparing) || 0} checking`));
+      h('span', 'Queue'), h('b', `${(st.queue && st.queue.converting) || 0} converting · ${(st.queue && st.queue.preparing) || 0} checking · ${(st.queue && st.queue.waiting) || 0} waiting for you`));
 
     renderScreenFiles();
     renderScreens();
@@ -334,6 +441,20 @@
       form.elements.ffprobe.value = f.ffprobe || '';
       form.elements.mediaDir.value = st.mediaDir || '';
       form.elements.yUp.checked = !!st.yUp;
+      form.elements.holdMode.value = st.holdMode || 'big';
+      form.elements.holdOverMB.value = st.holdOverMB || 500;
+      const m = st.meaning || {};
+      form.elements.meaningUrl.value = m.url || '';
+      if (els.pairCode) els.pairCode.textContent = m.pairingCode || '';
+      form.elements.meaningUploads.checked = !!m.uploads;
+      form.elements.meaningCaptions.checked = !!m.captions;
+    }
+    if (els.meaningState && st.meaning) {
+      const m = st.meaning;
+      els.meaningState.textContent = m.mode === 'engine'
+        ? `On: your meaning engine. ${m.docs} clips and uploads indexed.${m.usage && m.usage.neurons !== undefined ? ` Used today: ${m.usage.neurons} of ${m.usage.cap || 8000}.` : ''}${m.captions === false ? ' Your engine has no picture reader yet, so uploads get colour, movement and name labels only.' : ''}`
+        : m.engine ? (m.paired === false ? 'Not paired yet. Copy the pairing code below and send it to Claude. Search uses the local index until then.' : (m.note || 'Your meaning engine isn\'t answering, so search uses the local index for now.'))
+          : 'Off: search uses words and close spellings, made on the Resolume computer. Add your meaning engine to search by meaning.';
     }
   }
   bus.on('status', () => { if (S.visible) renderStatus(); });
@@ -341,8 +462,9 @@
   const LABEL = {
     uploading: 'Uploading', uploaded: 'Checking', checking: 'Checking', ready: 'Client hasn\'t sent it yet', queued: 'Waiting to convert',
     converting: 'Converting', loading: 'Loading into Resolume', done: 'In Resolume', failed: 'Failed', rejected: 'Rejected',
+    waiting: 'Waiting for your Start',
   };
-  const CLS = { done: 'good', failed: 'bad', rejected: 'bad', ready: '', uploading: 'busy', uploaded: 'busy', checking: 'busy', queued: 'busy', converting: 'busy', loading: 'busy' };
+  const CLS = { waiting: 'hold', done: 'good', failed: 'bad', rejected: 'bad', ready: '', uploading: 'busy', uploaded: 'busy', checking: 'busy', queued: 'busy', converting: 'busy', loading: 'busy' };
   const screenName = (id) => { const s = S.status && S.status.setup.screens.find((x) => x.id === id); return s ? s.name : '—'; };
   const mb = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : (n / 1048576).toFixed(1) + ' MB';
 
@@ -350,7 +472,13 @@
     const box = els.items;
     if (!box || !box.isConnected) return;
     clear(box);
-    const list = [...S.items.values()].sort((a, b) => b.createdAt - a.createdAt);
+    if (els.startAll) els.startAll.hidden = waitingList().length < 2;
+    let list = [...S.items.values()].sort((a, b) => b.createdAt - a.createdAt);
+    if (S.found) {
+      const order = [...S.found.keys()];
+      list = order.map((id) => S.items.get(id)).filter(Boolean);
+      if (!list.length) { box.appendChild(h('p.dim.center-note', `No upload matches "${S.query}".`)); return; }
+    }
     if (!list.length) {
       box.appendChild(h('div.empty-state', IMM.imp('sleep', 76), h('p', 'No uploads yet'), h('p.dim', 'Clients\' files show up here as they send them. Share the link and code above.')));
       return;
@@ -365,6 +493,7 @@
         ? `${it.slot.layerName} · ${it.slot.columnName} · ${it.fit}${it.output ? ' · ' + it.output.label : ''}`
         : it.screen ? `${screenName(it.screen)} · ${it.fit}` : '';
       const actions = h('div.up-actions');
+      if (it.status === 'waiting') actions.append(h('button.btn.sm.primary', { type: 'button', onclick: () => start(it) }, 'Start'));
       if (it.status === 'failed') actions.append(h('button.btn.sm', { type: 'button', onclick: () => act(it, '/retry') }, 'Retry'));
       if (it.status === 'done' || (it.status === 'failed' && it.output)) actions.append(h('button.btn.sm', { type: 'button', onclick: () => act(it, '/reload') }, 'Load again'));
       if (['ready', 'done', 'failed'].includes(it.status) && it.kind) {
@@ -379,7 +508,7 @@
       const p = it.status === 'uploading' ? (it.received / it.size) * 100 : it.status === 'converting' ? it.progress * 100 : null;
       const badge = p !== null ? h('span.up-ring', { style: { '--p': Math.max(2, Math.min(100, p)).toFixed(1) } })
         : it.status === 'done' ? h('span.up-check', { html: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' }) : null;
-      const cls = 'div.up-item' + (it.status === 'done' ? '.done' : '') + (it.status === 'failed' ? '.failed' : '') + (fresh.has(it.id) ? '.fresh' : '');
+      const cls = 'div.up-item' + (it.status === 'waiting' ? '.waiting' : '') + (it.status === 'done' ? '.done' : '') + (it.status === 'failed' ? '.failed' : '') + (fresh.has(it.id) ? '.fresh' : '');
       fresh.delete(it.id);
       box.appendChild(h(cls,
         h('div.up-thumb-wrap', thumb ? h('img.up-thumb', { src: thumb, alt: '', loading: 'lazy' }) : h('div.up-thumb'), badge),
@@ -387,6 +516,8 @@
           h('div.up-name', it.name),
           h('div.up-meta', `${it.client} · ${meta}`),
           h('div.up-status', pill, where ? h('span.up-where', where) : null),
+          it.caption ? h('div.up-caption', it.caption) : null,
+          (it.labels || []).length ? h('div.cue-tags.up-tags', it.labels.slice(0, 10).map((t) => h('button.cue-tag', { type: 'button', title: 'Find uploads like this', onclick: () => { S.query = t; els.find.value = t; findUploads(); } }, t)), S.found && S.found.get(it.id) === 'meaning' ? h('span.cue-tag.how', 'close in meaning') : null) : null,
           it.error ? h('div.up-err', it.error) : null,
           (it.warnings || []).length ? h('div.up-warn', it.warnings.join(' ')) : null,
           actions)));
@@ -486,6 +617,8 @@
       event: { name: f.elements.eventName.value, hours: f.elements.hours.value ? Number(f.elements.hours.value) : undefined },
       maxUploadGB: Number(f.elements.maxUploadGB.value), resolume: f.elements.resolume.value.trim(), ffmpeg: f.elements.ffmpeg.value, ffprobe: f.elements.ffprobe.value,
       mediaDir: f.elements.mediaDir.value, yUp: f.elements.yUp.checked,
+      holdMode: f.elements.holdMode.value, holdOverMB: Number(f.elements.holdOverMB.value) || undefined,
+      meaning: { url: f.elements.meaningUrl.value.trim(), uploads: f.elements.meaningUploads.checked, captions: f.elements.meaningCaptions.checked },
     };
     try {
       S.status = await api('/settings', { method: 'PUT', json });
@@ -508,6 +641,13 @@
     show() { S.visible = true; render(); if (S.mode === 'ready') refresh().catch(() => {}); },
     hide() { S.visible = false; },
     get mode() { return S.mode; },
+    /** Labels of the upload that became this clip (clips are named "client · file"). */
+    labelsForClip(name) {
+      if (!name || !S.items.size) return null;
+      for (const it of S.items.values()) if (it.clipName === name && it.labels) return { labels: it.labels, caption: it.caption, item: it };
+      return null;
+    },
+    items: () => [...S.items.values()],
   };
 
   checkSession();
